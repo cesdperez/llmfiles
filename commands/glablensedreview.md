@@ -38,14 +38,16 @@ Requires **glab >= 1.109**.
 
 `/glabsummary` dispatches this command for each queue MR it triages as high risk. Review,
 posting, markers, follow-up behavior: all identical to a standalone run, defaults
-throughout. Only the reporting changes:
+except for forwarded requests. Claim the assigned context once per the shared protocol.
+The summary owns its cleanup.
 
 - **No push notification.** The summary sends one aggregate notification for the whole queue.
 - **Compact output.** Skip the full report format; hand back one line for the summary table:
   `posted <n> inline (<top lenses>), would (not) approve` plus, when present, threads waiting
   on a response. On a follow-up pass: `resolved <n>, <n> still open, <n> new`.
 - **Never approves.** `/glabsummary` passes no `--approve`.
-- Cleanup and guardrails are unchanged.
+- Include cached status or `partial` with missing work and reason in the same line.
+  Neither gets a positive approval verdict.
 
 ## Arguments
 
@@ -57,25 +59,28 @@ throughout. Only the reporting changes:
 - **`--approve`**: approve the MR when the pass ends clean, per Phase 3. Never merges.
   Ignored under `--dry-run`.
 - **`--no-cross-repo`**: skip the blast-radius lens when the change is self-contained.
-- **`--force-full`**: ignore a prior review and redo the full pass. Escape hatch only, it
-  will duplicate comments.
+- **`--force-full`**: redo the full pass despite markers or cache. Keep the idempotency guard.
 
 ## Phase 0: Resolve the target and pick a path
 
 Run `glab-mr-context.md` end to end: resolve the target, the batched fetch, the worktree,
 `$BASE`, `$OUT/anchors.tsv`, and the marker check with `MARKER=glablensedreview`. The marker
 lives at the end of each inline finding you post (Phase 2.2), so the prior-pass sha is the
-newest marker across your own diff notes. Then pick a path:
+newest marker across your own diff notes. Inspect fresh discussions first. A marker
+records a posted finding, never proof of complete coverage. Handle pending responses
+per Phase 4 even when a full review is required. Apply these paths in order:
 
 | State | Path |
 |---|---|
+| `--force-full`, `--approve`, changed review requirements or requested work beyond the marker | **Full review** with cache bypass. Keep thread maintenance and duplicate checks. |
 | No marker in any diff note of yours | **Full review** (Phases 1 to 3) |
-| Newest marker sha equals `HEAD_SHA`, no thread of yours needing a response | **No-op.** Report what exists and stop. Post nothing. With `--approve`, still run the Phase 3 approve check. |
+| Newest marker sha equals `HEAD_SHA`, no thread of yours needing a response | **No-op.** Report standing threads and unchanged head, then clean up. No approval verdict or posting. |
 | Newest marker sha older than `HEAD_SHA`, or a thread of yours needs a response | **Follow-up** (Phase 4) |
-| `--force-full` | **Full review**, and warn in the report that duplicates are likely |
 
-A clean pass posts nothing and therefore leaves no marker. Re-invoking after a clean pass
-redoes a full review; the Phase 2 idempotency guard keeps that harmless.
+For full passes, build the shared brief and coverage plan once. Apply the clean review
+cache in `glab-mr-context.md` with `path=lensed`. A hit reports cached coverage and
+current threads only. Clean up and stop without posting or approving. After synthesis
+record eligible complete clean passes per that protocol.
 
 A thread "needs a response" when its last note is from someone else and either asks you
 something, disputes the finding, or the author resolved it.
@@ -86,16 +91,18 @@ Apply the shared review depth rules to the selected lenses. Treat dispatched hig
 MRs as high risk. Require confirmed evidence in every brief. Discard refuted and
 unconfirmed findings, including on follow-up and dry runs.
 
-Give each agent its mandate and NOT list from the catalog, the finding format, and the
-repo-specific lens bindings from `glab-mr-context.md`. Each lens gathers its own remaining
-context.
+Give each agent its mandate, user exclusions, finding format and the shared brief,
+including repo-specific bindings from `glab-mr-context.md`. Synthesize even on dry runs.
+Track completion separately from surviving findings.
 
 A higher `--threshold` does not change what the lenses look at, only which findings clear
 the bar.
 
 ## Phase 2: Post
 
-Skip entirely under `--dry-run`.
+Under `--dry-run` skip posting and logging, including Phase 4 replies and resolutions.
+Before writes on either path, refresh head and discussions. Stop on changed refs
+or failed checks. Post only confirmed, anchored evidence.
 
 Synthesize per the shared rules first: dedupe, score against the threshold, anchor from
 `anchors.tsv`. **Default to dropping when uncertain.** A false positive on someone else's MR
@@ -144,7 +151,9 @@ update argument ambiguity, the non-idempotency guard, and placement verification
 
 ## Phase 3: Clean up and report
 
-With `--approve`, approve only when no finding of yours at or above the threshold still holds
+Approval requires a fresh complete full review, current discussions and unchanged
+review inputs. With `--approve` outside dry runs, approve only when no finding of yours
+at or above the threshold still holds
 at the current head: none posted this pass, no unresolved thread of yours, and no thread the
 author resolved while its finding still holds. Check author-resolved threads the way Phase
 4.1 checks open ones, or resolving a thread without a fix would earn an approval. Pin the
@@ -162,7 +171,8 @@ one line, under 200 characters, stating the MR, what was posted, and the verdict
 - Full pass: `Reviewed <project>!<iid>: left <n> comments, would approve.` (`approved.` with
   `--approve`) or `... needs changes.`
 - Follow-up pass: `Follow-up <project>!<iid>: resolved <n>, <n> still open, <n> new.`
-- Prefix with `Dry run:` under `--dry-run`. If the review failed, say so instead.
+- Prefix with `Dry run:` under `--dry-run`. For failed or partial work name the gap
+  instead of giving a clean verdict.
 - Skip it on the no-op path.
 
 ## Phase 4: Follow-up pass
@@ -216,7 +226,8 @@ Standalone runs only; dispatched mode returns the compact line instead.
 
 <title> by <author> | <source_branch> -> <target_branch> | <changes_count> files
 Ticket: <KEY> <summary> [<status>]  (or: none referenced)
-Pass: <full | follow-up (pass N) | no-op> | Threshold: <N>/10
+Pass: <full | follow-up (pass N) | no-op | cached> | Threshold: <N>/10
+Coverage: <completed lenses, missing lenses or shards and reasons>
 Posted: <n> inline, <n> replies, <n> resolved  (or: dry run)
 
 | # | Score | Lens | Location | Issue |
@@ -240,7 +251,10 @@ The frontend reads `displayName`, which this MR drops from the response. Needs a
 Approve verdict: <n> findings at or above <N>/10, would NOT approve.
 ```
 
-Close with the approve verdict on every pass. When clean, it reads
+On partial or failed passes end with `Review incomplete: <gaps>. No approval.`
+On cached, unchanged or incremental passes report scope and thread status without
+a positive verdict. Close a complete fresh full review with the approve verdict.
+When clean, it reads
 `Approve verdict: 0 findings at or above <N>/10, approved.` with `--approve`, and
 `Approve verdict: 0 findings at or above <N>/10, would approve. Not approved: no --approve.`
 without it. A pass with zero findings but an open thread of yours reads

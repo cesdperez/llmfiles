@@ -15,7 +15,7 @@ The calling command owns and must supply:
 - **intent**: the acceptance criteria and the decisions the user made, when the caller has
   them.
 - **context inputs**: whatever else the lenses need beyond the diff (repo conventions,
-  cross-repo hits), or the instruction that each lens gathers its own.
+  cross-repo hits), with sources and any gaps.
 - **output shape**: the report format shown to the user.
 - **write policy**: what, if anything, may be posted or edited, and when.
 - **uncertainty policy**: drop a finding the lens cannot settle (the default, for a review
@@ -38,9 +38,9 @@ command's instructions conflict with this file, the command wins.
 2. **Read-only.** Each lens gets read, search, and inspection-only shell access. No
    edits, no commits, no pushes, no writes to any external system. The `verify` lens runs
    code, and `correctness` may run existing tests scoped to the change.
-3. **Strict boundaries.** Label each finding with its owning lens. Every lens
-   carries an explicit NOT list. The same issue surfacing from two lenses is a defect in
-   the fan-out, not a corroboration.
+3. **Responsibilities.** Cover the assigned area first. Pass along consequential issues
+   spotted outside it with evidence, even across shards. Respect user exclusions and
+   `--only`, `--skip` and `--no-cross-repo` in discovery, reporting and fixes.
 4. **Self-refute before reporting.** Each lens actively tries to kill its own findings
    against the real code, not against the diff alone: does the guard it claims is missing
    exist further up the call path? Is the branch it claims is broken actually reachable?
@@ -48,8 +48,11 @@ command's instructions conflict with this file, the command wins.
    finding that contradicts a decision stated in the intent. A finding the lens can neither
    confirm nor refute follows the caller's uncertainty policy: dropped by default, or
    reported as unconfirmed with a resolving check when the caller asks.
-5. **Context.** Include the caller's uncertainty policy in every brief. Share expensive
-   inputs once. Reviewers gather remaining context for their assigned lenses.
+5. **Context.** Include the caller's uncertainty policy in every brief. Gather shared
+   inputs once in parallel where useful. Put ticket criteria, applicable instruction
+   chains and lint rules, and batched dependency hits with source pointers in the shared
+   brief when in scope. Reuse caller-provided evidence. Reviewers inspect relevant hits
+   and fill specific gaps. Record unavailable inputs against the affected mandates.
 6. **Specialists.** Use `reviewer` for correctness, security, cross-repo impact and
    verification. Use `reviewer-fast` for rule lenses and ticket alignment. A combined
    review uses `reviewer` when any assigned lens needs execution reasoning.
@@ -70,7 +73,7 @@ command's instructions conflict with this file, the command wins.
 
 ## Lens catalog
 
-Supply each selected mandate, its NOT list, the target and the output contract.
+Supply each selected mandate, the exclusions, shared brief and output contract.
 
 1. **correctness**: Logic errors, wrong conditions or operators, off-by-one, null and
    undefined access, missing defaults, broken control flow, unreachable code, API contract
@@ -81,19 +84,16 @@ Supply each selected mandate, its NOT list, the target and the output contract.
    - Method: trace the callers of each changed function. For each fetch, write or external
      call, check what happens when it fails. Check each finding against the existing tests,
      and run the ones scoped to the change when reading them does not settle it.
-   - NOT: style, tests, performance, refactors, architecture, other repos.
 
 2. **security**: Injection, unsafe data handling, secrets in code, missing authn or authz
    checks, unsafe deserialization, path traversal, SSRF, sensitive data in logs or error
    responses, overly broad tokens or scopes, permissive CORS or `postMessage` origins.
-   - NOT: correctness bugs with no security impact.
 
 3. **test-health**: Senior SDET, Testing Trophy lens, weighing confidence against
    maintenance ROI. E2E and unit redundancy, over-mocked unit tests that should be
    integration tests, tests that do not exercise real logic or boundaries, brittleness from
    coupling to implementation rather than behavior, unclear arrange/act/assert structure,
    hardcoded waits and other slow or flaky patterns, coverage gaps this change introduces.
-   - NOT: production-code bugs.
 
 4. **code-standards**: Readability and hygiene judged against this project's real rules,
    read from its `CLAUDE.md` or `AGENTS.md` chain and its lint and format config, not
@@ -102,19 +102,17 @@ Supply each selected mandate, its NOT list, the target and the output contract.
    complexity, unclear naming, inconsistency with surrounding code. A doc the change
    touches or affects is a finding only when it states something false or stale: wording
    polish is not a finding.
-   - NOT: duplication, bugs, tests.
 
 5. **reuse**: DRY. Duplicated logic, reinvented helpers that already exist in this repo or
    its shared packages, copy-paste that should be extracted.
-   - NOT: general readability.
 
 6. **performance**: N+1 queries, poor algorithmic complexity, redundant work in hot paths,
    unnecessary allocations, blocking I/O where it matters, missing pagination or indexes.
+   Require measurable impact for micro-optimizations.
    For a schema or data migration, judge how long locks stay held across the whole script
    (it often runs as one transaction), not only whether a single statement escalates.
-   - NOT: micro-optimizations with no measurable impact.
 
-7. **cross-repo-impact**: Owns its own discovery. Enumerate the changed public surface,
+7. **cross-repo-impact**: For the shared search enumerate the changed public surface,
    meaning anything another repo can depend on: exported functions, types, and package
    entry points; HTTP routes; gRPC and proto methods; GraphQL fields; OpenAPI paths; queue
    and topic names and message shapes; event names and payload schemas; DB tables and
@@ -125,35 +123,37 @@ Supply each selected mandate, its NOT list, the target and the output contract.
    naming the consuming repo, `file:line`, and the owning team. Also flag a changed public
    contract with no consumers where one is expected, since that is either dead code or an
    undiscovered dependency.
-   - NOT: issues inside the target repo.
 
-8. **ticket-alignment**: Owns its own lookup. Extract issue keys from the title,
+8. **ticket-alignment**: For the shared lookup extract issue keys from the title,
    description, branch name, and commit subjects, then fetch the ticket and compare the
    change against its stated intent and acceptance criteria. Report criteria with no
    implementation, behavior no criterion asked for (scope creep), and outright
    contradictions between ticket and code. Judge intent, not style. If no key exists, say
    so and report nothing.
-   - NOT: code quality of any kind.
 
 9. **verify** (opt-in, no edits or external writes): Actually drive the affected flow and observe
    behavior, rather than reasoning statically or trusting a typecheck. Report what breaks
-   when exercised.
-   - NOT: anything you did not actually run.
+   when exercised. Claim only what you ran.
 
 ## Synthesis
 
 The orchestrator does three things and does not re-litigate the lenses' work.
 
-1. **Dedupe.** When two lenses report the same underlying issue, keep the one whose lens
-   owns it per the NOT lists. A finding both `correctness` runs report is one finding.
+1. **Dedupe.** Merge reports of the same root cause across lenses, shards and model
+   families. Keep the strongest evidence and distinct affected sites under one primary
+   lens. Count and post it once.
 2. **Score.** Impact 0 to 10, keep only findings at or above the caller's threshold. Do
    not pad a score to clear the bar. Guidance: 5 to 6 worth considering, 7 to 8 should
    address, 9 to 10 must address.
 3. **Anchor.** Resolve each survivor to a concrete location: `file:line`, a line span, a
    whole file, or explicitly cross-cutting. Never invent a line number.
 
-Report incomplete coverage separately. Report zero findings only for completed lenses. A lens with nothing to say is a
-signal, not a gap to fill.
+Each reviewer returns completion or a gap and reason for every assigned mandate and
+shard. Reconcile results against the plan, including interactions and required second
+passes. Missing, blocked, failed or truncated work makes the review partial. Name gaps
+in every report, including compact summaries. Only completed lenses can report zero.
+Keep confirmed findings from partial passes. Never call a partial review clean or
+recommend approval.
 
 ## Finding format
 

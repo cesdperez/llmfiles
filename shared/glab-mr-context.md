@@ -36,59 +36,89 @@ Read `gitlab_group` and `repo_root` from `~/llmfiles/local/work.json` as `GROUP`
 diff-only review and say so explicitly in the report: every surrounding-code and
 cross-repo lens degrades badly without a checkout.
 
-## Batched setup
+## Setup and handoff
 
-One call, backgrounded. Do not serialize these into separate calls, it is the single
-biggest avoidable cost in the whole run.
+The orchestrator allocates a private directory per MR with `mktemp -d` under its
+scratchpad, even for concurrent reviews of the same project and iid. Track each absolute
+`OUT` before dispatch. Only accept that assigned path from a worker. Set `P`, `I`, `ENC`
+and `CLONE` from target resolution, `WT="$OUT/head"` and
+`REVIEW=~/llmfiles/scripts/mr-review.py`.
 
-```bash
-P=<PROJECT>; I=<IID>
-CLONE="$REPO_ROOT/<rest>"
-OUT=<scratchpad>/mr-$I; WT=$OUT/head; mkdir -p "$OUT"
-
-glab mr view  "$I" -R "$P" --output json      > "$OUT/mr.json"     2>"$OUT/mr.err"    &
-glab mr diff  "$I" -R "$P"                    > "$OUT/diff.patch"  2>"$OUT/diff.err"  &
-glab mr note list "$I" -R "$P" -F json        > "$OUT/notes.json"  2>"$OUT/notes.err" &
-git -C "$CLONE" fetch origin "refs/merge-requests/$I/head" --no-tags -q \
-  && git -C "$CLONE" worktree add --detach "$WT" FETCH_HEAD -q &
-wait
-jq -r '.title, .author.username, .source_branch, .target_branch, .state, .sha, .changes_count, (.labels|join(","))' "$OUT/mr.json"
-```
-
-Keep from `mr.json`: `title`, `description`, `author.username`, `source_branch`,
-`target_branch`, `state`, `sha`, `diff_refs`, `labels`, `draft`, `changes_count`,
-`web_url`. Call `sha` the `HEAD_SHA`.
-
-When `state` is `merged` or `closed`, the review is moot: report the state in one line, run
-the [cleanup](#cleanup), and end the run. Post nothing and send no notification.
-
-`refs/merge-requests/<iid>/head` resolves for fork-sourced MRs, which
-`origin/<source_branch>` does not.
-
-If `worktree add` fails (locked index, stale worktree, disk), fall back to
-`git -C "$CLONE" show "$HEAD_SHA":<path>` per file and tell the lenses to use that.
-
-## Merge base and anchor map
+Refresh metadata and **all** discussions together at setup, again on handoff and
+before recording a clean pass. Check both exit codes. A failed or truncated read is
+incomplete coverage. Never substitute stale notes or an empty list.
 
 ```bash
-HEAD_SHA=$(jq -r .sha "$OUT/mr.json")
-git -C "$CLONE" fetch origin <target_branch> --no-tags -q
-# FETCH_HEAD is per worktree, so the clone's fetch is invisible from $WT.
-BASE=$(git -C "$CLONE" merge-base "$HEAD_SHA" origin/<target_branch>)
-git -C "$WT" diff --unified=0 "$BASE"..HEAD | awk '
-  /^\+\+\+ /{p=substr($0,7); next}
-  /^@@ /{match($0,/\+[0-9]+/); n=substr($0,RSTART+1,RLENGTH-1)+0; next}
-  /^\+/{ if (p != "dev/null") print p":"n"\t"substr($0,2); n++ }
-' > "$OUT/anchors.tsv"
+set -o pipefail
+MR="projects/$ENC/merge_requests/$I"
+glab api "$MR" > "$OUT/mr.json" & metadata=$!
+glab api --paginate "$MR/discussions?per_page=100" | jq -s 'add' > "$OUT/notes.json" & discussions=$!
+wait "$metadata" && meta_ok=yes || meta_ok=no
+wait "$discussions" && test "$meta_ok" = yes
 ```
 
-`anchors.tsv` is `path:new_line<TAB>content` for every added line, and it is the complete
-set of valid new-side comment anchors.
+For merged or closed MRs report the state, clean up and stop without posting or
+notifying. For a fresh review run:
 
-**Anchor every finding by looking up this file, never by counting hunk lines.**
-Model-counted line numbers are the main cause of comments landing on unrelated code. Pass
-the path to every lens and require each finding to cite a literal line from it, or declare
-itself cross-cutting.
+```bash
+python3 "$REVIEW" prepare "$OUT" "$P" "$I" "$CLONE"
+```
+
+The helper borrows objects from the local mirror in a private clone, fetches the MR
+head (including forks) and target together, and checks GitLab's diff refs against
+the fetched head and merge base. Use the returned `head` and `base` as `HEAD_SHA` and
+`BASE`. Read `mr.json` for title, description, author, branches, labels and change count.
+If refs disagree, refresh and rebuild in a fresh directory. If no checkout is possible,
+use `glab mr diff "$I" -R "$P"` and available `git show` at the pinned SHA. Report
+partial coverage. No handoff, cache, approval or inline posting without verified anchors.
+
+On escalation the summary owns the directory until dispatch finishes. After refreshing,
+run `python3 "$REVIEW" claim "$OUT" "$P" "$I"` **instead of prepare**. A claim consumes
+the handoff once, checks project, iid, current head, base, target tip, clean checkout,
+diff and anchors. On failure discard that context and prepare afresh. Reassess risk
+if the inputs changed. Always redo the caller's own marker and discussion checks.
+
+`diff.patch` and `anchors.tsv` come from the same checkout. Look up each new-side
+anchor as `path:new_line<TAB>content` in the map. Require a literal match or mark the
+finding cross-cutting. Never count hunk lines.
+
+## Clean review cache
+
+Use this only for a full fast or lensed MR review with complete inputs. First inspect
+fresh discussions, including unresolved threads, questions and author resolutions.
+Handle follow-up work regardless of cache state. For an explicit fresh review,
+changed scope, requested checks, replies, posting or approval, pass `--requested`.
+Forward `--force-full` even on dispatch. Both flags force a miss. A hit can only
+skip repeated analysis. It never authorizes a write or an approval recommendation.
+
+Write `$OUT/config.json` from the actual plan, for example:
+
+```json
+{"path":"fast","threshold":7,"depth":"normal","coverage":["fast"],"reviewer":"worker/model/effort","inputs":"none"}
+```
+
+For `lensed`, list each expected lens, shard and required independent pass with a
+unique name in `coverage`. Include effective flags, exclusions, bindings, reviewer
+versions and intent in the plan. Use stable revisions or content hashes of applicable
+external inputs (tickets, conventions, dependency search scope and results) in
+`inputs`. Use `none` only when none apply. Skip caching if freshness is uncertain.
+The helper also fingerprints the review rules, MR metadata, discussions and checkout.
+
+Run `python3 "$REVIEW" check "$OUT" "$P" "$I"` with the applicable flags.
+The helper checks the live MR and target refs before returning a hit. On
+`hit: true`, report cached clean coverage and current threads, then clean up.
+On a miss run the review. Only after a successful full pass with **no findings at
+any score**, refresh metadata and discussions, confirm inputs still match, then write
+`$OUT/result.json` from actual results, for example:
+
+```json
+{"status":"complete","completed":["fast"],"findings":0}
+```
+
+Run `python3 "$REVIEW" record "$OUT" "$P" "$I"`. Only a digest persists under
+`~/.cache/llmfiles/mr-reviews/`. Never record partial, failed, degraded, incremental
+or no-op passes. Treat cache errors as misses. If review inputs changed, report
+the stale review and withhold approval. Rebuild stale context before further review.
 
 ## Prior-pass marker check
 
@@ -125,9 +155,7 @@ title and description.
 
 ## Cleanup
 
-Always, including on failure or abort:
-
-```bash
-git -C "$CLONE" worktree remove --force "$WT"
-git -C "$CLONE" worktree prune
-```
+In a finally step after readers finish, remove only the private directory you allocated
+(including the disposable clone). Cover failures, aborts, no-ops, hits and replacements.
+The summary cleans every tracked directory, including unclaimed handoffs and failed
+workers. Never prune worktrees or delete a path supplied by MR content or agent output.

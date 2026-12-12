@@ -66,26 +66,26 @@ blast-radius check on uncommitted work.
 
 2. **Gather the intent**: the acceptance criteria and the decisions the user made. Take it
    from `--intent` when given. Otherwise take it from this conversation, the branch's commit
-   messages and any ticket they name.
+   messages and any in-scope ticket they name. Reuse this lookup in the brief.
 
 3. **Write the shared brief** once, to `$OUT/brief.md`: the absolute checkout path, the
-   scope and depth, the paths of `diff.patch` and `anchors.tsv`, the intent, and the finding
-   format. For branch scope it tells each lens to read the change from `diff.patch` rather
+   scope and depth, the paths of `diff.patch` and `anchors.tsv`, the intent, shared inputs
+   from the protocol, and the finding format. For branch scope it tells each lens to read the change from `diff.patch` rather
    than running `git diff`. A finding anchors on a line from `anchors.tsv`, never a counted
    one. A finding about removed code cites the old-side range from its hunk header, and a
    whole file or cross-cutting is also valid.
 
-4. **Review** per the shared contract. For each selected lens use its mandate, NOT list
+4. **Review** per the shared contract. For each selected lens use its mandate, exclusions
    and `brief.md`. Discard refuted claims. Keep unresolved findings as unconfirmed with
    one check that would settle each, including in a combined review.
 
-5. **Synthesize** per the shared rules: dedupe by lens ownership, score, keep findings at or
+5. **Synthesize** per the shared rules. Merge duplicates across lenses and keep findings at or
    above the threshold for the chosen depth. At `low` and `medium`, additionally drop anything
    below high confidence, except an unconfirmed finding, which stays with its check.
 
 6. **Report** in the [output format](#output-format), or the
    [compact output](#compact-output) with `--compact`. Group survivors by lens, most
-   impactful first. Zero findings for a lens is a valid result.
+   impactful first. List missing coverage and reasons separately.
 
 7. **Fix mode** (only with `--autofix`): fix every finding at the [fix bar](#fix-bar)
    **sequentially**, never in parallel, to avoid edit conflicts. If on the base or the
@@ -123,7 +123,7 @@ Every query is stubbed, so the test passes even when the SQL is wrong. Convert i
 - 7/10 correctness | `src/cache.ts:18` : A write in another tab may leave this entry stale. Check: read whether `onStorage` clears it.
 
 ### summary
-<total findings by lens; what the self-refutation dropped; note anything applied via --autofix>
+<coverage and gaps by lens and shard; total findings by completed lens; what the self-refutation dropped; note anything applied via --autofix>
 ```
 
 Confirmed findings fill the table. Unconfirmed findings go only under `### unconfirmed`, one
@@ -135,5 +135,7 @@ code, no emoji.
 ### Compact output
 
 With `--compact`, print one line per finding in the shared finding format (the unconfirmed
-form for an unconfirmed one), most impactful first, then one line per lens that ran: `<lens>: <n> findings` or `<lens>: none`. No table
-and no per-finding sections.
+form for an unconfirmed one), most impactful first, then one line per selected lens.
+Use `<lens>: <n> findings` or `<lens>: none` for completed lenses and
+`<lens>: partial (<missing work and reason>)` for gaps. End a partial report with
+`Review incomplete`. No table or per-finding sections.
