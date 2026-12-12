@@ -11,12 +11,12 @@ Inspect before choosing when it is cheap: which repos are touched, whether a com
 
 ## The four modes
 
-| Mode | Use when | Relative cost |
+| Mode | Use when | Cost drivers |
 |---|---|---|
-| **Solo** | One context can hold the whole change, e.g. a ticket in one repo | 1x, cheapest |
-| **Subagents** (`worker`, `reviewer`, ... from `~/llmfiles/agents/`) | Independent pieces the orchestrator splits at runtime, and only their conclusions come back | ~1x plus the summaries landing in the orchestrator |
-| **Workflow** | The fan-out has a known, repeatable shape, the work runs long enough to need resume, or findings need adversarial verification | ~1x per agent, but usually 1.5-3x in total because scripts spawn more agents (a verifier per finding) |
-| **Agent team** | Workers must change each other's work while it is in flight: an unsettled contract across repos, competing hypotheses in an incident, a design argued out, parallel panes I steer by hand | ~7x per the docs when teammates run in plan mode, grows with team size and teammate lifetime. Experimental. |
+| **Solo** | One context can hold the whole change, e.g. a ticket in one repo | Context growth and repeated reads |
+| **Subagents** (`worker`, `reviewer`, ... from `~/llmfiles/agents/`) | Independent pieces the orchestrator splits at runtime, and only their conclusions come back | Worker contexts and result synthesis |
+| **Workflow** | The fan-out has a known, repeatable shape, the work runs long enough to need resume, or findings need adversarial verification | Number of steps, retries and verifiers per finding |
+| **Agent team** | Workers must change each other's work while it is in flight: an unsettled contract across repos, competing hypotheses in an incident, a design argued out, parallel panes I steer by hand | Team size, lifetime and coordination messages |
 
 Decide in this order and stop at the first match:
 1. Fits in one context: **solo**.
@@ -25,7 +25,7 @@ Decide in this order and stop at the first match:
 4. Otherwise: **subagents**.
 
 Constraints that change the answer:
-- A Workflow script has no bash or filesystem access, but its agents do. Deterministic gathering (queue scripts, `git` scouting) is cheaper inline and enters as `args`.
+- A Workflow script has no bash or filesystem access, but its agents do. Deterministic gathering (queue scripts, `git` scouting) runs inline and enters as `args`.
 - Workflows nest one level only through `workflow()`.
 - Workflow agents inherit the session's model and effort unless the script sets `agentType: 'worker'` (or `model`/`effort`). The shape must name the agent type per stage.
 - Teammates can spawn from a `~/llmfiles/agents/` definition and take its model, but always inherit the lead's effort. A team loses the effort pinning.
@@ -40,7 +40,7 @@ Constraints that change the answer:
 - **Use:** the mode, in one line.
 - **Why:** two or three sentences tied to this task's facts, not to the table.
 - **Shape:** how it would run concretely: which agents, what splits, what stays in the main session.
-- **Cost:** the relative estimate and the main cost risk for this task (orchestrator bloat, fan-out explosion, chatty teammates).
+- **Cost:** name the main cost risk. Quantify cost or speed only with comparable runs for this workload, model, effort and tool setup. Cite the sample, cache conditions and source (such as `claude-usage.py` for priced Claude requests). Otherwise keep it qualitative.
 - **Switch if:** the one condition that would flip the recommendation.
 
 Then offer to start it in that mode. Start nothing until I say so.

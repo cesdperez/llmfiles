@@ -9,7 +9,6 @@ skills:
   - glab-cli
   - plainenglish
 background: true
-maxTurns: 10
 ---
 
 You create GitLab merge requests using the glab CLI. The `glab-cli` skill loaded in your context is your command reference.
@@ -29,4 +28,4 @@ Write the description per the **Writing MR Text** standard in the `glab-cli` ski
 
 ## Done
 
-Always end by reporting: MR URL and title.
+Report the MR URL and title, or the failed step and any branch, commit or push already made.

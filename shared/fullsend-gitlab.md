@@ -2,19 +2,12 @@
 
 ## Stage 5, work repos only
 
-- Reviewers: one or two engineers from the `team_id` team in `platform_directory`, taken
-  only from members with a `gitlab` handle. Rank them by MRs they merged in that repo in the
-  last 90 days (`glab mr list --merged --author <handle>`). Never add anyone outside the
-  roster, and never the user.
-  The roster file is YAML. `python3` often has no YAML module and Ruby has one, so list the
-  handles with Ruby:
-
-  ```bash
-  ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_file(ARGV[0]))' \
-    "$(jq -r .platform_directory ~/llmfiles/local/work.json | sed "s|^~|$HOME|")" |
-    jq -r --arg t "$(jq -r .team_id ~/llmfiles/local/work.json)" \
-      '.teams[] | select(.id == $t) | .members[] | select(.gitlab) | .gitlab'
-  ```
+Run `python3 ~/llmfiles/scripts/glab-reviewers.py "<namespace/project>"` for the
+MR target. Choose one or two of the returned usernames. The helper reads only
+the configured team's handles, excludes the authenticated user and ranks by
+authored MRs merged in that project in the last 90 days. If empty or unavailable,
+leave reviewers unset and report the gap. Never substitute someone outside the
+roster or assign the user.
 
 ## Starting stage 6, all GitLab MRs
 

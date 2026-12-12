@@ -31,7 +31,7 @@ Deliberately out of scope:
 python3 ~/llmfiles/scripts/glab-review-queue.py
 ```
 
-Pass `--max-idle-days N` to widen or tighten the staleness window (`0` disables it) when I ask for a full sweep or a tighter one.
+Pass `--capacity N` for the available GitLab read slots (default 8). After a rate limit wait for reset and retry with `--limited` for serial reads and reviews. Pass `--max-idle-days N` to widen or tighten the staleness window (`0` disables it) when I ask for a full sweep or a tighter one.
 
 Emits JSON: `{user, max_idle_days, total_assigned, skipped: {excluded_project, draft, idle, already_approved_by_me}, stale: [...], queue: [...]}`. Each queue entry carries `iid`, `project`, `title`, `url`, `author`, `created`, `updated`, `branch`, `description`, `approvals` ("given/required"), `approved_by`, `merge_status`, `pipeline`, `diff` (file count, +/-, per-path breakdown sorted by churn), `open_threads`, and `local_repo` (absolute path to the local clone, or `null`).
 
@@ -43,9 +43,15 @@ If an entry has a non-null `degraded`, an API call failed and that MR is in the 
 
 ## Step 2: Triage and fast-review, one agent per MR
 
-Spawn **one `worker` agent per queue entry, all in a single message** so they run
-concurrently. Cap at 8 per batch; if the queue is larger, run further batches. Never
-analyse them yourself sequentially.
+Use one `worker` per MR. Start at most the smallest of remaining MRs, free agent
+slots and `suggested_concurrency` together. Reassess after each batch. Reduce the
+batch for complex or cross-repo changes, tight context or API pressure. Release
+finished workers before starting more. With one slot, serialize. With no delegation
+support run the same mandates inline and disclose it. Keep lensed dispatch serial.
+
+On throttling stop new dispatches, honor the reset or retry delay and resume one
+at a time. If the wait exceeds the run budget, list unfinished MRs as partial.
+Refresh threads before resuming a partial review so posted comments stay unique.
 
 Read `~/llmfiles/shared/glab-mr-context.md`. Allocate and track each worker's private
 `OUT` per its setup and cleanup rules. Pass that path, the entry's JSON, any requested

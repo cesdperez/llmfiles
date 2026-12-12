@@ -20,7 +20,6 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
-from pathlib import Path
 from urllib.parse import quote
 
 import work_config
@@ -58,20 +57,6 @@ def pages(path):
     while batch := api(f"{path}&per_page=100&page={page}"):
         yield from batch
         page += 1
-
-
-def load_directory():
-    work_config.load("platform_directory")
-    # Ruby ships with macOS and parses YAML in its stdlib; Python does not.
-    path = Path(WORK["platform_directory"]).expanduser()
-    script = "puts JSON.generate(YAML.load_file(ARGV[0]))"
-    out = subprocess.run(
-        ["ruby", "-ryaml", "-rjson", "-e", script, str(path)],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return json.loads(out.stdout)
 
 
 def find_team(directory, query):
@@ -238,7 +223,7 @@ def main():
         print(render(path, date.fromisoformat(since), [repo] if repo else []))
         return
 
-    directory = load_directory()
+    directory = work_config.load_directory()
     team = find_team(directory, args.team)
     members = {m["gitlab"] for m in team.get("members", []) if m.get("gitlab")}
     sole = sole_repos(directory, team["id"])

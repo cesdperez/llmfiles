@@ -7,7 +7,7 @@ For CLI upgrades, including "upgrade all my CLIs", read
 - Read a directory whose path holds `$`, a glob character or `$(...)` by passing its full single-quoted path to the command, or with the Read tool, `git -C '<dir>'` or `grep -r <pattern> '<dir>'`. Never `cd` into it: the harness cannot resolve that directory, so the `Read(./secrets/**)` deny rule blocks every later relative read, quoted or not.
 
 ## Code Style
-- Minimal comments. Code should be self explanatory.
+- Follow the surrounding project's comment style and documentation requirements. Use these defaults where the project leaves a choice.
 - Single Level of Abstraction Principle.
 
 ### Comments
@@ -32,6 +32,9 @@ Before updating a skill, prompt the user with what you want to change and why. W
 
 ### Writing skills, commands, and CLAUDE.md
 - Read `~/llmfiles/shared/agent-docs-bar.md` first. It is the bar for every line.
+
+## Delegated work
+Finish the assigned scope or report the blocker, what remains and what would unblock it. Batch independent reads and searches, taking just the excerpts you need.
 
 ## Delegation
 Keep a step in this session when it builds on the details of the step before it: a chain of edits over the same files, or a fix that follows its own investigation. A handoff passes only a summary, and the next step loses the details. Delegate a piece when it is independent and only its conclusion comes back, when pieces run in parallel, or when this session's context is filling up.

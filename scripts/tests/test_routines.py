@@ -309,6 +309,15 @@ print(json.dumps({"type":"result","subtype":"error_max_budget_usd","result":"par
         self.assertIn("unavailable tool", journal)
         self.assertIn("failed", journal)
 
+    def test_weekly_measurement_is_opt_in_and_read_only(self):
+        self.assertNotIn("tuning", rt.DEFAULT_INSTALL)
+        with mock.patch.object(rt.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            self.assertEqual(rt.run_job("tuning"), 0)
+            args = run.call_args.args[0]
+            self.assertEqual(Path(args[1]).name, "tuning-ledger.py")
+            self.assertEqual(args[2:], ["measure", "--dry-run"])
+
     def test_nightly_runs_only_python_cleanup_after_update(self):
         (self.root / "scripts").mkdir()
         (self.root / "scripts/orca-cleanup.py").write_text(

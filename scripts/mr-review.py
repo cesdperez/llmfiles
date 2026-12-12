@@ -7,7 +7,11 @@ import re
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import quote
+
+from glab_read import glab, pages
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,6 +31,25 @@ def git(repo, *args):
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def refresh(out, project, iid):
+    require(out.is_dir() and not out.stat().st_mode & 0o077, "Expected private review directory")
+    metadata, discussions = out / "mr.json", out / "notes.json"
+    metadata.unlink(missing_ok=True)
+    discussions.unlink(missing_ok=True)
+    path = f"projects/{quote(project, safe='')}/merge_requests/{iid}"
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        future = pool.submit(glab, path)
+        notes = list(pages(glab, path + "/discussions"))
+        mr = future.result()
+    require(mr["iid"] == iid and mr["web_url"] == f"https://gitlab.com/{project}/-/merge_requests/{iid}",
+            "Wrong project or MR")
+    require(mr["state"] in ("opened", "closed", "merged"), "Unexpected MR state")
+    require(all(isinstance(d.get("notes"), list) and d["notes"] for d in notes), "Incomplete discussions")
+    discussions.write_text(json.dumps(notes))
+    metadata.write_text(json.dumps(mr))
+    return {"state": mr["state"], "discussions": len(notes)}
 
 
 def identity(mr, project, iid):
@@ -82,7 +105,7 @@ def review_key(out, stamp, mr, config):
     notes = read(out / "notes.json")
     require(isinstance(notes, list), "Missing discussions")
     policy = ["commands/glabsummary.md", "commands/glablensedreview.md", "shared/review-lenses.md",
-              "shared/glab-mr-context.md", "scripts/mr-review.py", "local/glab-lens-bindings.md"]
+              "shared/glab-mr-context.md", "scripts/mr-review.py", "scripts/glab_read.py", "local/glab-lens-bindings.md"]
     rules = [(ROOT / name).read_text() if (ROOT / name).exists() else None for name in policy]
     fields = ("title", "description", "source_branch", "labels", "draft", "diff_refs")
     return digest([stamp, config, rules, notes, {k: mr.get(k) for k in fields}])
@@ -121,6 +144,8 @@ def cache(args, out, stamp, mr):
 
 def run(args):
     out = args.out.resolve()
+    if args.operation == "refresh":
+        return refresh(out, args.project, args.iid)
     mr = read(out / "mr.json")
     head, base, target = identity(mr, args.project, args.iid)
     ready = out / "ready"
@@ -144,7 +169,7 @@ def run(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("prepare", "claim", "check", "record"))
+    parser.add_argument("operation", choices=("refresh", "prepare", "claim", "check", "record"))
     parser.add_argument("out", type=Path)
     parser.add_argument("project")
     parser.add_argument("iid", type=int)
@@ -155,5 +180,5 @@ if __name__ == "__main__":
         print(json.dumps(run(parser.parse_args())))
     except subprocess.CalledProcessError as error:
         sys.exit(f"Review context unavailable: {error.cmd[0]} exited {error.returncode}")
-    except (OSError, ValueError, TypeError, KeyError) as error:
+    except (subprocess.TimeoutExpired, OSError, ValueError, TypeError, KeyError) as error:
         sys.exit(f"Review context unavailable: {error}")

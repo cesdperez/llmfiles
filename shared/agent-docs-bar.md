@@ -1,6 +1,6 @@
 # Agent docs bar
 
-The quality bar for files an agent reads: CLAUDE.md, AGENTS.md, rules, skills, commands, agents, and the docs they route to. Used by `/curatemds` and `/skillbuilder`.
+The quality bar for files an agent reads: CLAUDE.md, AGENTS.md, rules, skills, commands, agents, and the docs they route to. Used by `/curatemds`.
 
 The bar targets Opus 5.5. When a new model ships, re-read the sources at the end and update this file, because advice for one model can waste tokens on the next.
 
@@ -21,7 +21,7 @@ The bar targets Opus 5.5. When a new model ships, re-read the sources at the end
 
 ## Instructions that misfire on Opus 5.5
 
-- **Verification steps.** Opus 5.5 checks its own work. "Double-check", "re-verify", "add a final verification step" and "use a subagent to verify" cause over-verification. Keep a check only against a system that fails silently, and say why.
+- **Verification steps.** Keep checks that decide completion, such as a regression test that reproduces the failure, a build of the changed target or a readback after a silent write. Name the evidence required. Drop generic reminders and repeat checks only when inputs changed or the result was inconclusive.
 - **Asking for reasoning.** Asking the model to write out its thinking or reasoning, verbatim or in a fixed format, can be refused. Ask for a short explanation of the answer or a summary of the actions instead. A "do not think" rule also backfires.
 - **Open-ended delegation.** Opus 5.5 spawns subagents readily. Say which work warrants one: large, independent, parallel tracks. Without that, it delegates work it could finish in a few tool calls.
 - **Scope.** Opus 5.5 widens tasks on its own judgment. When a command or skill has a narrow job, state the scope and where to stop.

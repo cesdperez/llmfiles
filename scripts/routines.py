@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Scheduled routines that launchd runs: a nightly repo update followed by orca-cleanup.py, a
-weekday /dailyworkrecap draft, and /glabsummary, which installs switched off.
+weekday /dailyworkrecap draft, and opt-in /glabsummary and tuning ledger previews.
 
 Usage:
   routines.py install [job ...]   write every plist, load the named jobs (default: nightly morning)
@@ -36,6 +36,7 @@ CONFIG_ENV = "LLMFILES_ROUTINES_CONFIG"
 LABEL_PREFIX = "com.llmfiles.routines."
 WEEKDAYS = [1, 2, 3, 4, 5]
 JOBS = {
+    "tuning": {"hour": 7, "minute": 0, "weekdays": [1]},
     "nightly": {"hour": 3, "minute": 0, "weekdays": []},
     "morning": {"hour": 8, "minute": 30, "weekdays": WEEKDAYS, "max_budget_usd": 10},
     "glabsummary": {"hour": 9, "minute": 0, "weekdays": WEEKDAYS, "max_budget_usd": 20},
@@ -583,6 +584,8 @@ def run_cleanup(job, record):
 def run_job(job):
     settings = load_settings()[job]
     LOG_DIR.mkdir(parents=True, exist_ok=True)
+    if job == "tuning":
+        return subprocess.run([sys.executable, REPO / "scripts/tuning-ledger.py", "measure", "--dry-run"]).returncode
     if job == "nightly":
         record = journal(job, "/orcacleanup")
         update_all(job)

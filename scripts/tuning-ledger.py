@@ -7,7 +7,7 @@ Usage: tuning-ledger.py [--ledger PATH] validate
        tuning-ledger.py add '<entry json>'          (id defaults to <date>-<n>)
        tuning-ledger.py list [--status S] [--source S] [--open] [--today D]
        tuning-ledger.py pending [--repo ~/llmfiles] [--branch main]
-       tuning-ledger.py measure [--days 28] [--root ~/.claude/projects] [--today D]
+       tuning-ledger.py measure [--dry-run] [--days 28] [--root ~/.claude/projects] [--today D]
        tuning-ledger.py set <id> key=value key+=item ...  (value parsed as JSON when it parses;
                                                      += appends to a list such as where)
 """
@@ -234,19 +234,29 @@ def side_value(e, scans, keep, days):
         return accepted[-1]
 
     scanned = scans[name](counted)
-    return measured_value(e, {name: {**scanned, "days": days}}) if any(accepted) else None
+    if not any(accepted):
+        return None
+    if name == "usage" and (not scanned["by_model"] or
+                            ("cost" in e["metric"] and scanned["unpriced_requests"])):
+        return None
+    if e["metric"].startswith("friction:tool_errors/") and not scanned["sessions"]:
+        return None
+    return measured_value(e, {name: {**scanned, "days": days}})
 
 
-def measure(path, today, days=MEASURE_DAYS, root=tr.DEFAULT_ROOT, revs=None, now=None):
+def measure(path, today, days=MEASURE_DAYS, root=tr.DEFAULT_ROOT, revs=None, now=None, dry_run=False):
     """Fills measured, measured_before, moved and verdict on each open script entry. The period's
     sessions that started on a setup holding the change are compared with those that started
     before it, or with the baseline when none did. A move against the expected direction leaves
     the verdict to the person, who reverts or keeps it."""
     entries = open_entries(load(path), today)
+    if not entries:
+        return []
     revs = tr.SetupRevs() if revs is None else revs
     now = now or datetime.now().timestamp()
     cutoff = tr.cutoff_for(days, now)
-    needed = {e["metric"].partition(":")[0] for e in entries if not e.get("hand_counted")} & set(OUTPUTS)
+    needed = {e["metric"].partition(":")[0] for e in entries if not e.get("hand_counted")
+              and e.get("moved") != "against"} & set(OUTPUTS)
     scans = {}
     for name in needed:
         module = load_script(SCRIPTS[name])
@@ -254,18 +264,26 @@ def measure(path, today, days=MEASURE_DAYS, root=tr.DEFAULT_ROOT, revs=None, now
         scans[name] = lambda keep, m=module, sc=scanned: m.report(sc, keep)
     results = []
     for e in entries:
+        if e.get("moved") == "against":
+            results.append({k: e.get(k) for k in ("id", "metric", "moved", "measured", "measured_on", "verdict")})
+            continue
         if e.get("hand_counted"):
             results.append({"id": e["id"], "metric": e["metric"], "moved": "hand_count"})
             continue
         split, switch, after, before = split_for(e, revs)
-        value = side_value(e, scans, after, side_days(revs, after, switch, cutoff, now))
+        exposure = side_days(revs, after, switch, cutoff, now)
+        if exposure < MIN_DAYS:
+            results.append({"id": e["id"], "metric": e["metric"], "split": split, "moved": "insufficient_days"})
+            continue
+        value = side_value(e, scans, after, exposure)
         if value is None:
             results.append({"id": e["id"], "metric": e["metric"], "split": split, "moved": "no_value"})
             continue
         prior = side_value(e, scans, before, side_days(revs, before, switch, cutoff, now))
         moved, verdict = judge({**e, "baseline": e["baseline"] if prior is None else prior}, value)
-        update(path, e["id"], {"measured": value, "measured_before": prior, "measured_on": today,
-                               "moved": moved, "verdict": verdict})
+        if not dry_run:
+            update(path, e["id"], {"measured": value, "measured_before": prior, "measured_on": today,
+                                   "moved": moved, "verdict": verdict})
         results.append({"id": e["id"], "metric": e["metric"], "split": split, "baseline": e["baseline"],
                         "before": prior, "measured": value, "expected": e["expected"], "moved": moved,
                         "verdict": verdict})
@@ -333,6 +351,7 @@ def main():
     p.add_argument("--repo", default=os.path.expanduser("~/llmfiles"))
     p.add_argument("--branch", default="main")
     p = sub.add_parser("measure")
+    p.add_argument("--dry-run", action="store_true", help="report proposed measurements without writing")
     p.add_argument("--days", type=float, default=MEASURE_DAYS, help="the period read on both sides of each change")
     p.add_argument("--root", default=tr.DEFAULT_ROOT)
     p.add_argument("--today", default=date.today().isoformat())
@@ -354,7 +373,7 @@ def main():
         elif a.cmd == "pending":
             emit(pending(load(a.ledger), a.repo, a.branch))
         elif a.cmd == "measure":
-            emit(measure(a.ledger, a.today, a.days, a.root))
+            emit(measure(a.ledger, a.today, a.days, a.root, dry_run=a.dry_run))
         elif a.cmd == "set":
             print(json.dumps(update(a.ledger, a.id, *parse_fields(a.fields))))
     except (ValueError, KeyError) as exc:

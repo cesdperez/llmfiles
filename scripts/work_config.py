@@ -6,6 +6,7 @@ LLMFILES_WORK_CONFIG at another path.
 
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -22,3 +23,17 @@ def load(*required):
     if missing:
         sys.exit(f"{path} lacks: {', '.join(missing)}")
     return config
+
+
+def load_directory():
+    work = load("platform_directory")
+    # Ruby ships with macOS and parses YAML in its stdlib; Python does not.
+    path = Path(work["platform_directory"]).expanduser()
+    script = "puts JSON.generate(YAML.load_file(ARGV[0]))"
+    out = subprocess.run(
+        ["ruby", "-ryaml", "-rjson", "-e", script, str(path)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(out.stdout)

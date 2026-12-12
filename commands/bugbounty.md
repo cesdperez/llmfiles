@@ -129,6 +129,14 @@ and the settings of a shared account that cannot carry the marker (language, fav
 progress). Give each to one hunter, the only one that writes it, and record its starting
 value in the ledger so cleanup can restore it.
 
+For each UI cycle, map every in-scope target, surface, flow and state to every required
+engine and viewport in the ledger. Include the responsive sizes and every applicable
+angle. Assign each distinct interaction once to a named hunter within its authorization
+and shared-state ownership. Combine compatible checks on that pass. Other hunters
+can assess its evidence for the same build and conditions. Keep separate interactions
+such as keyboard navigation, network faults and permission changes. A screenshot
+cannot stand in for exercising a flow.
+
 Record the areas, angles and shared state in the ledger. Create a branch
 `bugbounty/<slug>` from the base. In a worktree made for this run, its own branch is the
 bounty branch.
@@ -145,9 +153,8 @@ One `reviewer` agent per hunter in the recon cut. Each hunter brief carries:
   write rules and the load and abuse targets from intake
 - the area or angle, the surface list, the targets with their URLs, the credentials file,
   the write rules, the data marker and the bar
-- for a UI: every viewport and browser engine in the bar (WebKit and Chromium by default),
-  whatever the area or angle. An engine named only in the responsive brief is tested only
-  there, and exports, uploads and forms break per engine too.
+- for a UI, its assigned rows and evidence dependencies across the full browser matrix
+  (WebKit and Chromium by default). Cover exports, uploads and forms in each combination too.
 - the tools: for UIs, call the Skill tool with "playwright-cli" first; curl for APIs; and
   whatever database, cloud or deploy CLIs the repo uses
 - its own playwright-cli session named `bb-<area>`, run from
@@ -167,6 +174,10 @@ One `reviewer` agent per hunter in the recon cut. Each hunter brief carries:
 - severity against the bar: `blocker` breaks the real use, loses data, or locks a user out,
   including keyboard and screen-reader users; `hurts` works but looks broken, confuses, or
   fails WCAG AA; `minor` is polish a user would barely notice.
+
+Match reports to ledger rows by interaction, engine, viewport and angle. Record evidence
+or mark the row uncovered. Reassign missing passes within the same write rules before
+claiming coverage, including when a hunter fails.
 
 In cycle 2 and later, hunt only the areas and angles that had a `fix` finding or left
 something uncovered, on the target the last cycle released to. Each of those hunters

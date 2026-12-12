@@ -34,7 +34,11 @@ def metrics(case, row):
     cost = row["cost_usd"]
     if cost is not None and (type(cost) not in (int, float) or not math.isfinite(cost) or cost < 0):
         raise ValueError("expected nonnegative cost or null")
+    telemetry = {key: row.get(key) for key in ("cache_read", "cache_write", "peak_ctx")}
+    if any(v is not None and (type(v) is not int or v < 0) for v in telemetry.values()):
+        raise ValueError("expected nonnegative token counts or null")
     return {
+        **telemetry,
         "completed": int(not missing),
         "missed_bugs": len(set(case["bugs"]) - labels(row["found"])),
         "failed_checks": len(missing),
@@ -63,7 +67,8 @@ def totals(pairs, mode):
     result = {}
     for key in pairs[0][mode]:
         values = [pair[mode][key] for pair in pairs]
-        result[key] = None if None in values else sum(values)
+        aggregate = max if key == "peak_ctx" else sum
+        result[key] = None if None in values else aggregate(values)
     return result
 
 

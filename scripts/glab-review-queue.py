@@ -12,12 +12,14 @@ would put a live credential in the caller's context.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import work_config
+from glab_read import pages
 
 REPO_ROOT = os.path.expanduser(work_config.load("repo_root")["repo_root"])
 BOT_HINTS = ("sonar", "gitlab-bot", "dependabot", "renovate", "[bot]")
@@ -36,9 +38,25 @@ def parse_ts(s):
     return datetime.strptime(s[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
 
 
+class RateLimited(Exception):
+    pass
+
+
+def width(batch, capacity, limited=False):
+    if not batch:
+        return 0
+    if limited:
+        return 1
+    slots = min(capacity, len(batch))
+    for mr in batch:
+        count = str(mr.get("changes_count") or mr.get("diff", {}).get("files", 0))
+        if mr.get("degraded") or not count.isdecimal() or int(count) >= 50:
+            return max(1, slots // 2)
+    return slots
+
+
 def api(path, attempts=3):
-    """Returns parsed JSON, or None. Never raises: a single hung or failed call
-    must degrade one field, not abort the whole report."""
+    """Degrade individual failures. Stop the queue on shared rate limits."""
     for _ in range(attempts):
         try:
             r = subprocess.run(
@@ -47,6 +65,8 @@ def api(path, attempts=3):
         except (subprocess.TimeoutExpired, OSError):
             continue
         if r.returncode != 0:
+            if re.search(r"HTTP[^\n]*?\s429\b|too many requests|rate limit", r.stderr, re.I):
+                raise RateLimited
             # 404/403 are permanent; retrying only burns time
             if "404" in r.stderr or "403" in r.stderr:
                 return None
@@ -170,18 +190,21 @@ def main():
         default=DEFAULT_MAX_IDLE_DAYS,
         help="drop MRs with no activity in this many days (0 disables)",
     )
+    ap.add_argument("--capacity", type=int, default=8, help="available concurrent GitLab reads")
+    ap.add_argument("--limited", action="store_true", help="serialize reads after throttling")
     args = ap.parse_args()
+    if args.capacity < 1:
+        ap.error("capacity must be positive")
 
     me = api("/user")
     if not me:
         sys.exit("glab api /user failed. Run: glab auth status")
     MY_USERNAME = me["username"]
 
-    mrs = api(
-        "/merge_requests?scope=all&state=opened&reviewer_id=%d&per_page=100&order_by=updated_at"
-        % me["id"]
-    )
-    if mrs is None:
+    try:
+        mrs = list(pages(api, "/merge_requests?scope=all&state=opened&reviewer_id=%d&order_by=updated_at"
+                         % me["id"]))
+    except ValueError:
         sys.exit("failed to list merge requests")
 
     excluded = [m for m in mrs if m["references"]["full"].split("!")[0] in EXCLUDED_PROJECTS]
@@ -210,8 +233,12 @@ def main():
                 fresh.append(m)
         live = fresh
 
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        results = list(ex.map(enrich, live))
+    results = []
+    while live:
+        count = width(live[:args.capacity], args.capacity, args.limited)
+        with ThreadPoolExecutor(max_workers=count) as ex:
+            results.extend(ex.map(enrich, live[:count]))
+        live = live[count:]
 
     queue = [r for r in results if "skip" not in r]
     queue.sort(key=lambda r: r["updated"], reverse=True)
@@ -230,6 +257,7 @@ def main():
             "stale": sorted(stale, key=lambda s: -s["idle_days"]),
             "total_assigned": len(mrs),
             "queue": queue,
+            "suggested_concurrency": width(queue, args.capacity, args.limited),
         },
         sys.stdout,
         indent=2,
@@ -238,4 +266,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except RateLimited:
+        sys.exit("GitLab rate limit reached. Wait for reset and retry with --limited.")

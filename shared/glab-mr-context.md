@@ -45,16 +45,11 @@ and `CLONE` from target resolution, `WT="$OUT/head"` and
 `REVIEW=~/llmfiles/scripts/mr-review.py`.
 
 Refresh metadata and **all** discussions together at setup, again on handoff and
-before recording a clean pass. Check both exit codes. A failed or truncated read is
-incomplete coverage. Never substitute stale notes or an empty list.
+before recording a clean pass. If either read fails or is truncated, stop and report
+partial coverage. Never substitute stale notes or an empty list.
 
 ```bash
-set -o pipefail
-MR="projects/$ENC/merge_requests/$I"
-glab api "$MR" > "$OUT/mr.json" & metadata=$!
-glab api --paginate "$MR/discussions?per_page=100" | jq -s 'add' > "$OUT/notes.json" & discussions=$!
-wait "$metadata" && meta_ok=yes || meta_ok=no
-wait "$discussions" && test "$meta_ok" = yes
+python3 "$REVIEW" refresh "$OUT" "$P" "$I"
 ```
 
 For merged or closed MRs report the state, clean up and stop without posting or

@@ -44,6 +44,18 @@ class HarnessEval(unittest.TestCase):
         self.assertEqual(result["delta"]["regressions"], 2)
         self.assertEqual(result["pairs"][0]["new_misses"], ["stale-cache"])
 
+    def test_upgrade_telemetry_preserves_unknowns_and_peak(self):
+        cases = json.loads(CASES.read_text())
+        old = dict(passed=[], found=[], cost_usd=None, duration_s=1, peak_ctx=120, cache_read=10)
+        new = dict(old, peak_ctx=150, cache_read=20, cache_write=4)
+        with patch.object(bench, "run", side_effect=[old, new, new, old]):
+            result = bench.compare(cases, "upgrade", ["runner"])
+        self.assertEqual(result["delta"]["peak_ctx"], 30)
+        self.assertEqual(result["delta"]["cache_read"], 20)
+        self.assertIsNone(result["delta"]["cache_write"])
+        with self.assertRaises(ValueError):
+            bench.metrics(cases[0], dict(old, peak_ctx=-1))
+
     def test_runner_error_aborts_pair(self):
         cases = json.loads(CASES.read_text())
         with self.assertRaises(subprocess.CalledProcessError):

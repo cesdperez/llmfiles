@@ -43,6 +43,32 @@ would not change a decision. Mark missing or stale evidence.
 
 Use WebSearch in `extended` mode for claims from the last month when available.
 
+### Upgrade checks
+
+For each changed model, including an alias that moved, record the old and new
+resolved IDs, CLI versions, effort and workload. Check official input, output,
+cache read and write prices, cache lifetime and reuse conditions, usable context
+and output limits, tool permissions, parallel calls, delegation and resume support.
+Flag affected assumptions in pricing, context warnings, compaction, read batching,
+review routing and agent definitions. Keep unknowns explicit.
+
+Use the paired runner in `~/llmfiles/README.md` under Comparing harness rules when
+a trusted runner and comparable cases are available within the task's permissions.
+For `model-upgrade`, map disabled to the incumbent and enabled to the candidate.
+Hold fixtures, harness and tools fixed. Include a short task and a long task with
+repeated reads and a context warning. Grade tool use, completion after compaction,
+required review coverage and write boundaries. Compare lost checks, new misses,
+elapsed time and cost across repeated pairs with matched cold and warm caches.
+For isolated Claude runs use `claude-usage.py` fields `cache.read`, `cache.write`
+and `context.peak_max` (main sessions) for runner telemetry. Leave cost unknown
+with unpriced requests or an unexplained cost-state discrepancy.
+
+Then pin the candidate and replay each affected rule off and on separately.
+Report regressions, missing trials and the assumptions to revisit alongside the
+proposal. A fixture simulation alone cannot justify switching. After adoption use
+`L measure` for eligible metrics and `/tunesetup` to check observed cache misses,
+compactions and friction against the paired results.
+
 ## 3. Draft the proposal
 
 For each row, pick model and effort against that row's workload. Reason from:

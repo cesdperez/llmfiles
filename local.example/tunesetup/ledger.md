@@ -25,4 +25,9 @@
 
 A path segment picks a key, or the element of a list whose `kind` equals it: `usage:tools/calls_per_request`, `usage:agents/worker/median_end_ctx`, `stages:stages/3 review/median`, `friction:tool_errors/Bash: permission denied/count`.
 
+`measure --dry-run` previews eligible measurements without editing the ledger.
+A change needs seven days on the setup and a measurable after value. Missing
+observations, unpriced costs and prior `against` decisions stay open. Entries with
+a verdict and entries outside `applied` are skipped.
+
 A hand-counted metric is settled by counting again the same way over a week after the change, then `set <id> measured=<n> measured_on=<date> moved=<...> verdict=<...>`.

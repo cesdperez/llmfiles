@@ -198,6 +198,33 @@ class MeasuringBySetup(unittest.TestCase):
         results, _ = self.measure(entry(id="a", date="2026-06-05", where=[self.change, "~/.claude/settings.json:effortLevel"]))
         self.assertEqual((results["a"]["split"], results["a"]["before"], results["a"]["measured"]), ("commit", 1.0, 2.0))
 
+    def test_preview_preserves_ledger_and_entries_waiting_for_a_person(self):
+        for row in [entry(id="due"), entry(id="human", moved="against", measured=0, measured_on="2026-06-08"),
+                    entry(id="kept", verdict="kept"), entry(id="no", status="rejected"),
+                    entry(id="manual", hand_counted=True)]:
+            ledger.add(self.path, {**row, "date": "2026-06-05", "where": [self.change]})
+        before = self.path.read_bytes()
+        rows = ledger.measure(self.path, "2026-06-15", 28, str(self.root), self.revs, now=NOW, dry_run=True)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual({r["id"]: r["moved"] for r in rows},
+                         {"due": "as_expected", "human": "against", "manual": "hand_count"})
+        _, saved = self.measure()
+        self.assertEqual(saved["human"]["measured"], 0)
+        self.assertEqual(saved["due"]["verdict"], "kept")
+
+    def test_short_exposure_and_unknown_cost_stay_open(self):
+        write_jsonl(self.root / "-p" / "after.jsonl", [
+            slash("fullsend", DAY_MIN), assistant("unknown", DAY_MIN - 1, model="unknown")])
+        results, saved = self.measure(entry(id="price", date="2026-06-05", where=[self.change],
+                                            metric="usage:total_cost"))
+        self.assertEqual(results["price"]["moved"], "no_value")
+        self.assertIsNone(saved["price"]["verdict"])
+        (_, change), _ = git_repo(Path(self.tmp.name) / "short", [40, 2])
+        self.revs = tr.SetupRevs(str(Path(self.tmp.name) / "short"))
+        results, saved = self.measure(entry(id="late", date="2026-06-05", where=[change]))
+        self.assertEqual(results["late"]["moved"], "insufficient_days")
+        self.assertIsNone(saved["late"]["measured"])
+
     def test_hand_counts_and_missing_metrics_are_left_open(self):
         results, saved = self.measure(
             entry(id="hand", date="2026-06-05", metric="decisions flagged", hand_counted=True, baseline=4, expected="down"),

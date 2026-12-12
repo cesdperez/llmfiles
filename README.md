@@ -151,6 +151,10 @@ is needed.
   assignee, the GitLab MRs merged to main that name each key, and the tickets whose Jira state
   disagrees with that. It reads JSON from stdout only, because `twg` and `glab` write warnings
   to stderr. Its tests are in `scripts/tests/`.
+- `mr-review.py` refreshes MR metadata and discussions and manages isolated review
+  checkouts, handoffs and clean results. See [MR setup](shared/glab-mr-context.md).
+- `glab-reviewers.py` ranks eligible reviewers for a project. `orca-status.py`
+  maps stages to configured board IDs. Both are read-only helpers for `/fullsend`.
 - `glab-review-queue.py`, assigned GitLab merge requests with approval state, diffs,
   pipelines, and unresolved threads, used by `/glabsummary`.
 - `merge-digest.py`, the draft Slack message for `/teamdigest` and `/repodigest`: what a team
@@ -229,7 +233,9 @@ and known `bugs` by label. The runner receives one JSON object on stdin with `id
 and tools, and vary only the named rule. Grade the output with tests or a fixed rubric.
 Print one JSON object to stdout, for example
 `{"passed":["build"],"found":["off-by-one"],"cost_usd":0.12}`.
-Use `null` for unavailable cost. Return partial results for unfinished tasks.
+Use `null` for unavailable cost. Optional `cache_read`, `cache_write` and `peak_ctx`
+are token counts. The report sums cache tokens and takes the maximum peak per arm.
+Missing observations leave that aggregate and delta unknown. Return partial results for unfinished tasks.
 A runner error aborts the comparison.
 
 Completion requires every check. Misses count unseen known bugs. Regressions count
@@ -248,6 +254,11 @@ transcripts under one projects root and use `python3 scripts/claude-usage.py --r
 within a day. Return the run's top-level `total_cost` or `null` if incomplete
 or unpriced. Time the entire task through completion in the runner. Compare the harness
 totals for `cost_usd` and `duration_s` alongside completion and lost checks.
+
+### Model upgrades
+
+For an alias change or proposed model switch, use the [upgrade checks](commands/whichmodels.md#upgrade-checks).
+The synthetic review command above tests the runner protocol only.
 
 ### Local org settings (`local/`)
 
@@ -295,12 +306,13 @@ any finding:
 
 ### Scheduled routines
 
-`scripts/routines.py` runs three launchd jobs on macOS. Each appends to `~/Library/Logs/llmfiles-routines/<job>.log`.
+`scripts/routines.py` supports four launchd jobs on macOS. Each appends to `~/Library/Logs/llmfiles-routines/<job>.log`.
 
 | Job | When | What it runs |
 |---|---|---|
 | `nightly` | 03:00 daily | Fetches every repo Orca knows and every git repo under `repo_root`, and fast-forwards the default branch, then runs `scripts/orca-cleanup.py` directly with Python. |
 | `morning` | 08:30 Mon-Fri | `/dailyworkrecap`, saved as `~/Library/Logs/llmfiles-routines/dailyworkrecap-<date>.md` when the run exits cleanly with output. It posts nothing. |
+| `tuning` | 07:00 Monday, off by default | Runs `tuning-ledger.py measure --dry-run` into `tuning.log`. Review the preview and use `/tunesetup` to record measurements. |
 | `glabsummary` | 09:00 Mon-Fri, off by default | `/glabsummary`, which posts review comments, so it stays off until switched on. |
 
 Nightly uses the same exclusions and action log as `/orcacleanup`, logs the script's output
@@ -341,7 +353,8 @@ the `--max-budget-usd` cap for Claude jobs. Nightly ignores model and budget set
 
 ```bash
 python3 ~/llmfiles/scripts/routines.py install                               # nightly and morning
-python3 ~/llmfiles/scripts/routines.py install nightly morning glabsummary   # also switch glabsummary on
+python3 ~/llmfiles/scripts/routines.py install nightly morning tuning       # include weekly previews
+python3 ~/llmfiles/scripts/routines.py install nightly morning glabsummary   # include GitLab posting
 python3 ~/llmfiles/scripts/routines.py uninstall
 launchctl kickstart gui/$(id -u)/com.llmfiles.routines.morning               # run a loaded job now
 ```
@@ -378,7 +391,7 @@ Content reused by several commands, extracted so it lives in one place. Commands
 Deliberately not skills: a skill is auto-listed with its description and can activate in unrelated sessions, whereas a shared protocol should load only when a command asks for it. Use a skill when the knowledge should surface on its own (`glab-cli`), a shared protocol when it should not (`review-lenses`).
 
 Current protocols:
-- `agent-docs-bar.md`, the quality bar for files an agent reads, used by `/curatemds` and `/skillbuilder`, and by `/fullsend` and `/bugbounty` for the docs they touch. It targets Opus 5.5, so update it when a new model ships.
+- `agent-docs-bar.md`, the quality bar for files an agent reads, used by `/curatemds` and by `/fullsend` and `/bugbounty` for the docs they touch. It targets Opus 5.5, so update it when a new model ships.
 - `orca-fleet.md`, the Orca orchestration commands, worker mode and shipping rules for runs that share a repo, used by `/fleet` and by `/fullsend`, `/bugbounty` and `/curatemds` when they run as its workers or with "unattended".
 - `meta-hub.md`, checkouts, task ordering and verify for runs whose session sits in a
   checkout that holds other repos, such as a `meta` repo, used by `/fleet` and `/fullsend`.
