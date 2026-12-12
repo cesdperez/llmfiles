@@ -14,8 +14,8 @@ Propose only. Change no file until I say so.
 
 ## 1. Inventory what runs today
 
-Do this inline, it is cheap:
-- Every `~/llmfiles/agents/*.md`: `model`, `effort`, and the `description` (it says what the agent is for).
+Inventory only the rows in scope and their dependencies here. Group rows sharing the same decision for research.
+- In-scope `~/llmfiles/agents/*.md`: `model`, `effort`, and the `description` (it says what the agent is for).
 - `~/.claude/settings.json`: `model`, `effortLevel`, `modelSettings` (per-model effort overrides), and `env.CLAUDE_CODE_SUBAGENT_MODEL`.
 - Which commands dispatch to which agent (`grep -rn` for the agent names in `~/llmfiles/commands` and `~/llmfiles/shared`), so each row has a concrete workload behind it.
 - The model rationale in `~/llmfiles/README.md` under "Agents".
@@ -25,15 +25,23 @@ Do this inline, it is cheap:
 
 Each of these becomes one row of the final table. A `codex-*` agent gets two rows: its forwarder and its Codex model.
 
-## 2. Research in parallel
+## 2. Research the decisions
 
-Spawn three `worker` agents in one message. Give each the list of models to cover: the current Anthropic Fable, Opus, Sonnet and Haiku, the OpenAI models Codex offers on the ChatGPT plan, and any model from either vendor released in the last six months. Each one returns, per model, claims with source URL and publish date. Each one also marks whether a claim is about the current version or an older one.
+Compare incumbents with viable alternatives for the workloads in scope. For a full
+inventory, screen current Anthropic families, Codex plan models and releases from
+both vendors over the last six months. For a focused question, research only the
+affected models. Reuse shared evidence across rows.
+
+Cover these three questions inline for a narrow decision. Delegate substantial,
+independent comparisons to `worker` in parallel only when useful. Give each a distinct
+scope. Record claim, URL, publication date and model version. Stop once more research
+would not change a decision. Mark missing or stale evidence.
 
 - **official**: Anthropic and OpenAI model docs, model cards, release posts, pricing, the Claude Code and Codex changelogs, and the Codex usage limits per model on the ChatGPT plan. Cover what each effort level means per model, since a level name does not mean the same amount of thinking across models.
 - **benchmarks**: independent results on agentic coding and tool use (SWE-bench Verified/Pro, Terminal-Bench, Aider, LMArena, and similar), with cost and latency where they are published. Vendor numbers count only when an independent result confirms them.
 - **field reports**: practitioner reports from Hacker News, Reddit, X, and engineering blogs on coding, reviews, research and long agentic runs. Cover regressions, laziness, over-eagerness, and rate limits. Weight reports from after the first week over launch-day reactions.
 
-Each agent uses WebSearch in `extended` mode for anything from the last month.
+Use WebSearch in `extended` mode for claims from the last month when available.
 
 ## 3. Draft the proposal
 
@@ -49,11 +57,16 @@ For each row, pick model and effort against that row's workload. Reason from:
 
 ## 4. Adversarial round
 
-Spawn two `reviewer` agents in one message, each with the inventory, the research, and the draft:
+Challenge each row from the opposing side. Do this inline for routine, well-supported
+decisions. Use an independent `reviewer` for consequential switches, disputed evidence
+or a close call. Send just the relevant inventory, sources and draft. Split the two
+mandates across parallel reviewers only when both have substantial independent work.
+Skip empty mandates.
+
 - **against change**: for every proposed change, make the strongest case for keeping today's setting. Use cost, a regression the research missed, and evidence that is too thin or too early.
 - **against keep**: for every "keep", make the strongest case that a change is overdue.
 
-Each one returns a verdict per row (`holds` or `overturned`) with its evidence. Then settle each row in the main session. A row flips only when the reviewer's evidence is sourced and beats the draft's. When neither side clearly wins, the row stays as it is today.
+Record a verdict per row (`holds` or `overturned`) with its evidence. Then settle each row in the main session. A row flips only when the opposing evidence is sourced and beats the draft's. When neither side clearly wins, the row stays as it is today.
 
 ## Output
 

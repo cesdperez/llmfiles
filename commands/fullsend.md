@@ -15,8 +15,8 @@ Give a new owner the relevant decisions, locations, failures and remaining check
 
 "Full send" means: ask everything up front in one batch, then work unattended until the
 endpoint is reached or a stage is blocked. Put status notes in the same message as the next
-tool call. Waiting on an agent, a pipeline or the lock is not a stop: the stage ends when
-what it waits on has finished. The waits for the lock and for pipelines happen in this
+tool call. Waiting on an agent, a pipeline or the lock is not a stop: block when the agent or
+pipeline wait budget runs out. The waits for the lock and for pipelines happen in this
 session. Treat a called skill's final report as a status note and start the next stage
 in the same message.
 
@@ -34,38 +34,21 @@ in the same message.
 - **Source**: a Jira key or URL (call the Skill tool with "twg-jira" to read it), a Slack
   thread URL (read it in full),
   a backlog or plan file reference, or free text. More than one source is still one run:
-  see [Several sources](#several-sources).
+  read `~/llmfiles/shared/fullsend-multiple.md` before intake.
 - **"fix leftovers"**: an adjacent problem this run finds may be fixed in the run. Stage 2
   says which ones.
 - **"unattended"**: nobody will answer questions. See
   [Worker mode and unattended runs](#worker-mode-and-unattended-runs).
 - **Another worktree**: any wording that asks for a new, different, separate or another
   worktree, such as "in a new worktree", hands the run off. Unlike the endpoint phrases,
-  this needs no exact phrase. See [Handoff to a new worktree](#handoff-to-a-new-worktree).
+  this needs no exact phrase.
 
 Read `~/llmfiles/local/work.json` for the org values. `platform_directory` and `team_id`
 there name the reviewer roster.
 
-## Handoff to a new worktree
-
-Hand the run off when the arguments ask for another worktree, or when this session runs in
-Orca at a hub, as `~/llmfiles/shared/meta-hub.md` defines it. A run that works from this
-chat in another worktree leaves that worktree's card with no chat, so the new card gets
-its own session instead. Ask no intake questions here: the new session asks them.
-
-At a hub, the worktree is for the repo the task changes most, registered first as
-`orca-fleet.md` describes. Run `git fetch origin` in it, then:
-
-```bash
-orca worktree create --repo path:<repo root> --name <slug> --parent-worktree current \
-  --base-branch origin/<base> [--reference <JIRA-KEY>] --agent claude --surface chat --json \
-  --prompt "/fullsend <task source> <endpoint phrase> [unattended]
-
-<everything this conversation agreed about the task, and the other repos it touches>"
-```
-
-The new session sees only the prompt, so it carries every decision made here. Reply with
-the worktree name and end the run.
+Before intake, if another worktree was requested or this is an Orca hub (a checkout
+containing the target repos), read `~/llmfiles/shared/fullsend-handoff.md` and hand off
+there. Omit the handoff request from the new prompt to avoid another handoff.
 
 ## Repo kind
 
@@ -83,21 +66,11 @@ arguments still wins. A repo with no entry keeps the default below.
   phrase or a `default_endpoints` entry. "ship to main" without "open a PR" merges the
   branch into its base locally, then pushes the base if it tracks a remote.
 
-## Several sources
+When another source joins or the work spans repos, including on resume, read
+`~/llmfiles/shared/fullsend-multiple.md` before proceeding.
 
-Several sources are one run, because a run pays for its review, verify, MR and pipeline
-whatever its size. Read every source at intake and ask their questions in one batch.
-
-- One branch and one MR per repo. Each commit delivers one source and carries that
-  source's key.
-- Wherever a stage names the Jira key in a branch, worktree or file name, use the first
-  ticket's.
-- Verify proves the acceptance criteria of every source, and the MR description links
-  every ticket.
-- Every Jira step runs for each ticket.
-- The ledger lists every source, and matches a later run that names the same ones.
-- In worker mode, an item the coordinator sends before stage 3 joins the run as one more
-  source.
+For any endpoint resolved to `prod`, including by configuration or on resume,
+read `~/llmfiles/shared/fullsend-production.md` before acting on deploy jobs.
 
 ## Worker mode and unattended runs
 
@@ -138,35 +111,10 @@ block.
 
 ## Progress in Orca
 
-At each stage boundary, publish the stage to this worktree's Orca card:
-
-```bash
-orca worktree set --worktree current --comment "<n>/8 <stage>" --workspace-status <status> --json
-```
-
-Use `--worktree current`, never `active`: `active` is whichever card the user has open.
-At stage 0, a `selector_not_found` error means the run is outside Orca: skip every later
-Orca call. Any other error goes in the ledger, and the run continues.
-
-The board columns are the workspace statuses. At stage 0, read the configured ones from Orca's live state.
-`orca-data.json` is a stale export, so do not read it:
-
-```bash
-sqlite3 -readonly "$HOME/Library/Application Support/orca/profiles/local-default/profile-state.db" \
-  "select payload from profile_state_documents where domain = 'ui'" |
-  python3 -I -c 'import json,sys; [print(s["id"], s["label"], sep="\t") for s in json.load(sys.stdin)["workspaceStatuses"]]'
-```
-
-If columns labelled Implement, Review, Verify, MR and Green all exist (any case), use one
-column per stage: Implement for stages 0 to 2, then the column named after stages 3 to 6,
-Green again for stage 7, and `completed` when the endpoint is reached. When stages 3 and 4
-overlap, publish `3/8 review and verify` in Review, then `4/8 verify` in Verify once
-review reports. The fix round and its rerun stay in Verify. Pass the id, not the label: ids of
-columns made in the app need not match their label. Otherwise use the defaults:
-`in-progress` for stages 0 to 4, `in-review` from stage 5, `completed` at the endpoint.
-Set only ids that are configured. A blocked stage keeps its status, with the comment
-`blocked: <reason>`. Add `--unread` whenever the run stops for the user. Add
-`--gitlab-mr <url>` once the MR exists.
+At stage 0, run `orca worktree set --worktree current --comment "0/8 intake" --json`. On
+`selector_not_found` skip later Orca calls. Otherwise read
+`~/llmfiles/shared/fullsend-orca.md` for configured columns, blocked runs and MR links.
+On resume inside Orca load it before the next update.
 
 ## The machine lock
 
@@ -215,8 +163,8 @@ Read the source fully: the ticket with its links and comments, or the whole Slac
 Write each source's acceptance criteria to the ledger: the ticket's own, or ones derived
 from the task text when it has none. Stages 2 to 4 read them from there.
 
-Map each criterion to its repo and relevant paths in the ledger. Use `Explore` for broad
-searches when useful. Record the approach and any open questions.
+Map each criterion to its repo and relevant paths in the ledger. Explore directly for focused changes.
+Use `Explore` for broad searches when useful. Record the approach and any open questions.
 
 Collect every open question (ambiguous scope, feature flags to create, test accounts,
 which environment to verify on, whether to leave a server running to try it) and ask them
@@ -247,16 +195,8 @@ card `--unread` and give one concise instruction.
 - Branch from the base, using the branch naming rule in `glab-cli` (call the Skill tool
   with "glab-cli"; the later stages use it too). Use the same branch
   name in every repo. Record the base per repo in the ledger: stage 3 diffs against it.
-- Work in the current checkout for the home repo. For each other repo, add a sibling
-  worktree `<repo>-<jira-key>` from the base and record its path. Inside Orca, register the
-  repo with `python3 ~/llmfiles/scripts/orca-add-repo.py <repo root>`, then create the
-  worktree with `orca worktree create --repo path:<repo root> --name <repo>-<jira-key>
-  --parent-worktree current --base-branch origin/<base> --reference <jira-key> --json`,
-  so its card links the ticket. `worktree set` cannot add the link later. Without a ticket,
-  leave out `--reference`: Orca reads its value as a Jira key.
-- At a hub outside Orca, leave the home checkout on its branch: every involved repo gets a worktree.
-  The first takes `--parent-worktree current`, and the others take
-  `--parent-worktree path:<first worktree>`, so the run folds under one card.
+- Work in the home checkout unless it is a hub. For a hub or any other repo,
+  follow `~/llmfiles/shared/fullsend-multiple.md` for worktree setup.
 - If using plan or notes files, add `.fullsend/` to `$(git rev-parse --git-common-dir)/info/exclude` of the home repo
   unless it is there, so the plan and notes are never committed.
 - Jira: assign to the user and move to In Progress.
@@ -280,20 +220,8 @@ card `--unread` and give one concise instruction.
   `isolation: "worktree"`. Give workers relative paths and keep scratch files there.
   Omit the original checkout path from a `codex-worker` brief to avoid edits there.
   Use Workflow when requested or useful for many independent units.
-- **Stall check.** A background agent appends each step to the output file named when it
-  launches, a symlink that `find -L` follows. Beside each agent the run waits on, run this
-  in the background with a 2-hour timeout. It ends at least 15 minutes after it starts, once
-  the agent has gone 15 minutes without a step:
-
-  ```bash
-  t0=$(date +%s)
-  until [ $(($(date +%s) - t0)) -ge 900 ] && [ -n "$(find -L <output file> -mmin +15)" ]; do sleep 60; done
-  ```
-
-  Then look at what the agent runs (`ps`) and whether what it waits on can still arrive.
-  When it cannot, such as an environment that is down or scaled to zero, stop the agent
-  with TaskStop and block the stage with that reason. Otherwise, or when the timeout stops
-  the check, start it again. Stop the check when the agent reports.
+- **Stall check.** For background agents, follow `~/llmfiles/shared/fullsend-waits.md`
+  from launch. Record the start and deadline in the ledger.
 - Keep docs in sync in the same commits: docs that describe the changed behaviour, and
   any trap this run hit that the repo's agent docs did not warn about, written in the file
   that owns that topic. Both follow `~/llmfiles/shared/agent-docs-bar.md`.
@@ -349,19 +277,7 @@ Skip stages 5 to 7 at endpoint `branch`.
 Finish the draft MR stage 2 opened in each repo: push the fixes from stage 4, then set
 the reviewers and the description, which reflects the final diff.
 
-- Reviewers: one or two engineers from the `team_id` team in `platform_directory`, taken
-  only from members with a `gitlab` handle. Rank them by MRs they merged in that repo in the
-  last 90 days (`glab mr list --merged --author <handle>`). Never add anyone outside the
-  roster, and never the user.
-  The roster file is YAML. `python3` often has no YAML module and Ruby has one, so list the
-  handles with Ruby:
-
-  ```bash
-  ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_file(ARGV[0]))' \
-    "$(jq -r .platform_directory ~/llmfiles/local/work.json | sed "s|^~|$HOME|")" |
-    jq -r --arg t "$(jq -r .team_id ~/llmfiles/local/work.json)" \
-      '.teams[] | select(.id == $t) | .members[] | select(.gitlab) | .gitlab'
-  ```
+- For work MRs only, select reviewers per `~/llmfiles/shared/fullsend-gitlab.md`.
 - Description, for an MR or a GitHub PR: call the Skill tool with "plainenglish", then
   follow **Writing MR Text** in `glab-cli` and the repo template and guidelines from the
   ledger. Link the
@@ -373,15 +289,24 @@ the reviewers and the description, which reflects the final diff.
 
 ### 6. Green
 
+For GitLab MRs, read `~/llmfiles/shared/fullsend-gitlab.md` before launching CI waits.
+On resume check for an existing request first. Start the configured bot once per MR
+alongside the wait and record its start
+time and result in the ledger. Skip the bot on GitHub.
+
+Record the first wait start per repo, SHA and target. Allow two hours total across
+attempts, including base pipelines. For retries and resumes, apply
+`~/llmfiles/shared/fullsend-waits.md` before restarting.
 Wait for each MR's pipeline on the pushed HEAD with
 `python3 ~/llmfiles/scripts/pipeline-wait.py -C <checkout> --mr <iid>`, run with Bash
 `run_in_background` and a 2-hour timeout. It polls on its own and exits when the pipeline
 settles, so this session makes no request while it waits. Its docstring owns the exit
 codes. Act on them this way:
 
-- Exit 5, or the background timeout stopping it: start it again.
+- Exit 5 or a background timeout: apply `~/llmfiles/shared/fullsend-waits.md`.
+- Exit 2: correct a known invocation error within the same budget or block.
 - Exit 3: blocks the stage.
-- Exit 4: at endpoint `prod`, the deploy jobs the endpoint covers are the run's to start.
+- Exit 4: at endpoint `prod`, follow `~/llmfiles/shared/fullsend-production.md`.
   Any other manual job goes to the user.
 
 Every pushed commit needs its own green pipeline, so after a fix push the wait runs again on
@@ -400,22 +325,9 @@ The MR admin a reviewer would otherwise ask for. Which steps run depends on the 
 
 A personal repo that ships to main without a PR has no MR, so only its local merge runs.
 
-- **Review bot.** `review_bot` in `work.json` names the bot's GitLab `username`, the
-  `trigger_comment` that asks it for a review, and the `busy_marker` its notes hold while
-  it still reviews. Without a `trigger_comment`, or on a GitHub remote, skip this step.
-  Request the review with the comment, not by adding the bot as a reviewer: as a reviewer
-  it skips draft MRs, and marking the MR ready later starts a second pass. Request it in
-  the message that starts the stage 6 wait, so the bot and the pipeline run together:
-
-  ```bash
-  date -u +%FT%TZ && glab mr note create <iid> -m "<trigger_comment>"
-  ```
-
-  Then wait in the background, as for the pipeline, with
-  `python3 ~/llmfiles/scripts/review-bot-wait.py -C <checkout> --mr <iid> --bot <username> --since <printed time> --busy-marker "<busy_marker>"`.
-  A failed request, or exit 3 (no finished pass in 45 minutes), means going on without the
-  bot and saying so in the handoff's Open line.
-- **Threads.** Once the bot has finished and the pipeline is green, list the unresolved
+- **Review bot.** Use the stage 6 result. If resuming a GitLab MR, load
+  `~/llmfiles/shared/fullsend-gitlab.md` and check for the existing request before posting.
+- **Threads.** Once the bot has finished or been skipped and the pipeline is green, list the unresolved
   threads (`glab mr note list <iid> --state unresolved`, review threads on GitHub). Check
   each against the current code. Fix what holds, commit and push. Reply in each thread
   with the fixing commit or why the finding does not hold, following
@@ -427,11 +339,10 @@ A personal repo that ships to main without a PR has no MR, so only its local mer
 - **Ready.** `glab mr update <iid> --ready --yes`, or `gh pr ready` on GitHub.
 - **Merge** (`main`, `prod`). Merge once the pipeline is green, with the squash flag
   `glab-cli` gives for the project. Then `git fetch origin` and confirm the base's
-  pipeline with `pipeline-wait.py --sha origin/<base> --ref <base>`. With MRs in several
-  repos, merge in dependency order (provider before consumer) and wait for each base
-  pipeline before the next merge. A personal repo without a PR merges locally, as [Repo kind](#repo-kind) says.
-  Endpoint `prod`: then run the deploy jobs through staging and prod, and check health
-  with the tools the repo uses (dashboards, smoke tests).
+  pipeline with `pipeline-wait.py --sha origin/<base> --ref <base>`. Follow the stage 6 wait limits.
+  For several repos, use the merge order in `~/llmfiles/shared/fullsend-multiple.md`.
+  A personal repo without a PR merges locally, as [Repo kind](#repo-kind) says.
+  At `prod` follow `~/llmfiles/shared/fullsend-production.md` after the base is green.
 - **Jira** (`main`, `prod`). Move the ticket to Done once the base pipeline passes at
   `main`, or once production is healthy at `prod`.
 

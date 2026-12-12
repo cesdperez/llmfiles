@@ -190,5 +190,30 @@ class Forge(unittest.TestCase):
         self.assertEqual(pw.forge_of("git@gitlab.com:acme/web.git"), "gitlab")
 
 
+class WaitBudget(unittest.TestCase):
+    def test_unchanged_pipeline_preserves_last_url_across_errors(self):
+        clock = Clock()
+        forge = FakeForge([gitlab("running"), gitlab("running"), pw.CliError("502")])
+        code, result = pw.wait(lambda s: pw.gitlab_status(forge.api, s), pw.gitlab_code, SHA,
+                               30, 600, 300, clock.sleep, clock, idle_timeout=50)
+        self.assertEqual((code, result["reason"], result["elapsed_s"]), (5, "stalled", 50))
+        self.assertEqual(result["url"], "https://gitlab.example/p/7")
+
+    def test_replacement_resets_idle_but_never_total_elapsed(self):
+        clock = Clock()
+        forge = FakeForge([gitlab("running", i) for i in range(10)])
+        code, result = pw.wait(lambda s: pw.gitlab_status(forge.api, s), pw.gitlab_code, SHA,
+                               30, 600, 85, clock.sleep, clock, idle_timeout=50)
+        self.assertEqual((code, result["reason"], result["elapsed_s"]), (5, "timeout", 85))
+
+    def test_one_workflow_finishing_counts_even_if_first_still_runs(self):
+        clock = Clock()
+        forge = FakeForge([{"workflow_runs": [run(1, 1, "in_progress"), run(2, 2, state)]}
+                           for state in ("queued", "in_progress", "completed")])
+        code, result = pw.wait(lambda s: pw.github_status(forge.api, s), pw.github_code, SHA,
+                               30, 600, 300, clock.sleep, clock, idle_timeout=50)
+        self.assertEqual((code, result["elapsed_s"]), (5, 110))
+
+
 if __name__ == "__main__":
     unittest.main()

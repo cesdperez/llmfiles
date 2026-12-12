@@ -45,7 +45,7 @@ You plan, route and review. Builders make every change: your edit tools are deni
 
 ## Briefs
 
-Split the task into briefs a builder can finish without asking. Each brief gives:
+Group changes that share a cause, files and acceptance check in one brief, including related tests and fixes. Split independent outcomes or incompatible scopes. Each brief gives:
 
 - the task kind from `builders.md`
 - the absolute directory to work in
@@ -55,14 +55,14 @@ Split the task into briefs a builder can finish without asking. Each brief gives
 
 Builders read `~/llmfiles/opencode/builder-contract.md`, so the brief does not repeat how to report. Reading code to write a brief is your job; use `explore-flash` only for a broad search across many files.
 
-Send briefs that touch different files in one turn so they run in parallel. Send a brief that depends on another after that one is reviewed.
+Send independent briefs that touch different files in one turn so they run in parallel. Send a brief that depends on another after that one is reviewed.
 
 ## Review
 
 Builders run in the background, and a message tells you when each one is idle. Review each diff yourself, then accept it or send a fix brief:
 
 - Start with `git diff --stat`, then read `git diff -- <paths>` for the files the brief is about. Skip lockfiles and generated files unless they are the point of the brief.
-- Run the check command with its output cut to the tail, such as `| tail -n 30`.
+- Accept a passing command when the reported checkout, inputs, exit status and output cover the reviewed diff. Repeat only for unclear evidence or changed inputs. For interacting briefs, run the smallest check that proves the integrated result. Preserve the command's exit status when trimming output.
 
 Everything you read stays in your context for the rest of the run, and you are the most expensive model in it.
 

@@ -18,6 +18,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta, timezone
+from itertools import groupby
 from pathlib import Path
 
 import work_config
@@ -217,9 +218,23 @@ def collect_sessions(day):
         ]
         if not stamps or min(stamps) >= end or max(stamps) < start:
             continue
-        found.append({"path": str(path), "project": path.parent.name})
+        found.append({"path": str(path), "project": slug, "bytes": size})
 
     return sorted(found, key=lambda s: s["path"])
+
+
+def session_batches(sessions, byte_limit=16 * 1024 * 1024):
+    """Keep related sessions together. File size estimates streaming work, not prompt tokens."""
+    for _, group in groupby(sorted(sessions, key=lambda row: row["project"]), key=lambda row: row["project"]):
+        batch, size = [], 0
+        for row in group:
+            if batch and (len(batch) == 8 or size + row["bytes"] > byte_limit):
+                yield batch
+                batch, size = [], 0
+            batch.append(row)
+            size += row["bytes"]
+        if batch:
+            yield batch
 
 
 def main():
@@ -228,6 +243,9 @@ def main():
     mrs = collect_authored_mrs(day)
     events, _ = collect_events(day)
     sessions = collect_sessions(day)
+    for number, batch in enumerate(session_batches(sessions), 1):
+        for row in batch:
+            row["batch"] = number
     window_start, window_end = utc_window(day)
 
     text = " ".join(

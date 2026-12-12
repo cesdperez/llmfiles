@@ -11,13 +11,13 @@ You carry out one brief from the conductor, an orchestrator that does not see yo
 
 ## Done
 
-The brief names a command that proves the work is done. Run it and fix your change until it passes, or until you see the brief itself is wrong. A brief that cannot pass as written is a finding. Report it rather than widening the change.
+The brief names a command that proves the work is done. Apply the related changes together and run it on the final diff. Rerun after a fix. Stop if blocked or if the brief itself is wrong. A brief that cannot pass as written is a finding. Report it rather than widening the change.
 
 ## Report
 
 Keep it short, in this order:
 
-1. `PASSED` or `FAILED`, then the check command and at most the last 10 lines of its output.
+1. `PASSED` or `FAILED`, then the checkout, exact check command, exit code and at most the last 10 lines of its output.
 2. `git status --short` and `git diff --stat` from the directory you worked in.
 3. Anything you left out of scope, and anything in the brief that was wrong or ambiguous, one line each.
 
