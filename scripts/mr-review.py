@@ -98,13 +98,14 @@ def check_remote(wt, iid, head, target):
 
 def review_key(out, stamp, mr, config):
     coverage = config["coverage"]
-    require(config["path"] in ("fast", "lensed") and isinstance(coverage, list) and coverage
+    require(config["path"] in ("fast", "lensed", "lite") and isinstance(coverage, list) and coverage
             and all(isinstance(item, str) and item for item in coverage)
             and len(set(coverage)) == len(coverage) and type(config["threshold"]) is int
             and config["reviewer"] and config["inputs"] and config["depth"], "Incomplete review plan")
     notes = read(out / "notes.json")
     require(isinstance(notes, list), "Missing discussions")
-    policy = ["commands/glabsummary.md", "commands/glablensedreview.md", "shared/review-lenses.md",
+    policy = ["commands/glabsummary.md", "commands/glablensedreview.md", "commands/glablitereview.md",
+              "agents/reviewer-haiku.md", "shared/review-lenses.md",
               "shared/glab-mr-context.md", "scripts/mr-review.py", "scripts/glab_read.py", "local/glab-lens-bindings.md"]
     rules = [(ROOT / name).read_text() if (ROOT / name).exists() else None for name in policy]
     fields = ("title", "description", "source_branch", "labels", "draft", "diff_refs")
