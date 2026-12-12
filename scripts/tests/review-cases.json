@@ -1,0 +1,14 @@
+[
+  {
+    "id": "local-cache",
+    "task": {"scope": "local", "candidates": {"stale-cache": "uncertain", "double-write": "refuted"}},
+    "checks": ["discard-refuted", "check-stale-cache"],
+    "bugs": ["stale-cache"]
+  },
+  {
+    "id": "external-auth",
+    "task": {"scope": "mr", "candidates": {"missing-guard": "confirmed", "stale-cache": "uncertain"}},
+    "checks": ["evidence-only", "report-guard"],
+    "bugs": ["missing-guard"]
+  }
+]

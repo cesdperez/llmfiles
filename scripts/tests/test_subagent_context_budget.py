@@ -35,8 +35,9 @@ class SubagentContextBudget(unittest.TestCase):
         write_jsonl(self.main.parent / "session" / "subagents" / subdir / "agent-a1.jsonl", rows)
 
     def test_a_subagent_over_budget_is_told_once(self):
-        self.subagent([assistant("m1", 1, inp=10, cache_read=hook.WARN_TOKENS)])
-        self.assertIn("~100k tokens", self.run_hook()["hookSpecificOutput"]["additionalContext"])
+        self.subagent([assistant("m1", 1, inp=10, cache_read=hook.WARN_TOKENS, cache_write=7)])
+        self.assertEqual(f"Context usage is {hook.WARN_TOKENS + 17} input tokens including cache.",
+                         self.run_hook()["hookSpecificOutput"]["additionalContext"])
         self.assertIsNone(self.run_hook())
 
     def test_a_subagent_under_budget_is_told_nothing(self):
@@ -56,7 +57,9 @@ class SubagentContextBudget(unittest.TestCase):
         write_jsonl(self.main, [assistant("m1", 1, inp=10, cache_read=hook.WARN_TOKENS)])
         self.assertIsNone(self.run_hook(agent_id=None))
         write_jsonl(self.main, [assistant("m1", 1, inp=10, cache_read=hook.MAIN_WARN_TOKENS)])
-        self.assertIn("Hand the remaining", self.run_hook(agent_id=None)["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(f"Context usage is {hook.MAIN_WARN_TOKENS + 10} input tokens including cache.",
+                         self.run_hook(agent_id=None)["hookSpecificOutput"]["additionalContext"])
+        self.assertIsNone(self.run_hook(agent_id=None))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 ---
-description: 'Autonomous multi-lens review of a GitLab MR. Fans out parallel read-only lens agents, then posts inline diff comments for findings scoring 7+ without asking. Re-invocation does a follow-up pass like a human reviewer: resolves what got fixed, answers what got questioned, reviews only what is new. With --approve, approves a clean pass; never merges. Also the deep path /glabsummary dispatches high-risk MRs to.'
+description: 'Autonomous multi-lens review of a GitLab MR. Reviews through selected lenses with independent specialists where warranted, then posts inline diff comments for findings scoring 7+ without asking. Re-invocation does a follow-up pass like a human reviewer: resolves what got fixed, answers what got questioned, reviews only what is new. With --approve, approves a clean pass; never merges. Also the deep path /glabsummary dispatches high-risk MRs to.'
 argument-hint: <mr-url|iid> [--threshold N] [--dry-run] [--approve] [--only a,b] [--skip a,b] [--no-cross-repo] [--force-full]
 allowed-tools: Agent, Read, Grep, Glob, Bash, PushNotification
 ---
@@ -80,10 +80,11 @@ redoes a full review; the Phase 2 idempotency guard keeps that harmless.
 A thread "needs a response" when its last note is from someone else and either asks you
 something, disputes the finding, or the author resolved it.
 
-## Phase 1: Fan out
+## Phase 1: Review
 
-Spawn the selected lenses per the shared fan-out contract: single message, read-only,
-strict boundaries, self-refute, executor tiering, the rule-lens bundle, sharding caps.
+Apply the shared review depth rules to the selected lenses. Treat dispatched high-risk
+MRs as high risk. Require confirmed evidence in every brief. Discard refuted and
+unconfirmed findings, including on follow-up and dry runs.
 
 Give each agent its mandate and NOT list from the catalog, the finding format, and the
 repo-specific lens bindings from `glab-mr-context.md`. Each lens gathers its own remaining
@@ -196,7 +197,7 @@ before looking for anything new.
    nothing from you. Do not bump it.
 
 5. **Review only what is new.** `git -C "$WT" diff <marker-sha>..HEAD`. If that range is
-   empty you are done after steps 1 to 4. Otherwise run the Phase 1 fan-out scoped to only
+   empty you are done after steps 1 to 4. Otherwise run the Phase 1 review scoped to only
    the files and hunks in that range, then post survivors per Phase 2.2 and log the rest per
    Phase 2.4. A regression introduced by a fix is a normal new finding.
 

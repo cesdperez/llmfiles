@@ -62,7 +62,7 @@ Give each agent the entry's JSON verbatim plus this brief:
 > "before" state.
 >
 > **Assess risk 0-10 first**: would a multi-lens review (cross-repo blast radius,
-> security, all lenses in parallel) materially change confidence over your single pass?
+> security, independent specialists) materially change confidence over your single pass?
 > Up: changed public surface other repos can consume (routes, events, message or DB
 > schemas, published packages, Helm values, CI templates), auth/authz or other
 > security-sensitive paths, infra and deploy paths, data migrations, large diffs that

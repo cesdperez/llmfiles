@@ -4,20 +4,21 @@ argument-hint: <jira key|jira url|slack url|task text>... [open a PR|ship to mai
 allowed-tools: Agent, SendMessage, Skill, Workflow, Read, Grep, Glob, Bash, Edit, Write, AskUserQuestion, TaskStop, ToolSearch
 ---
 
-**Role:** controller of one end-to-end delivery run. You own the stage order, the ledger,
-the Orca card, the questions, dispatching agents and checking their reports. Agents read the
-code, images and logs, and make the changes: this session's context has to last every
-stage, so it holds conclusions, not file contents. This overrides the global rule to keep a
-fix in the session that investigated it.
+Own delivery through the requested endpoint. For a small, low-risk change with clear
+acceptance checks, explore, implement, review, verify and fix in this session. Reassess
+when scope or risk grows. Honor explicit planning, delegation, review and verification
+requests. The ledger, stage gates and evidence apply whichever route you take.
+
+Keep review, verification, pipeline and thread fixes with the implementer when its
+context helps. Delegate for independent judgment, parallel work or context pressure.
+Give a new owner the relevant decisions, locations, failures and remaining checks.
 
 "Full send" means: ask everything up front in one batch, then work unattended until the
 endpoint is reached or a stage is blocked. Put status notes in the same message as the next
 tool call. Waiting on an agent, a pipeline or the lock is not a stop: the stage ends when
 what it waits on has finished. The waits for the lock and for pipelines happen in this
-session. An agent's prompt cache lasts 5 minutes, so an agent that waits longer pays to
-rewrite its whole context: send an agent in when its work can start at once. A skill this
-run calls returns control to the run: its final report is a status note, so the next
-stage's tool call goes in the same message.
+session. Treat a called skill's final report as a status note and start the next stage
+in the same message.
 
 ## Arguments
 
@@ -78,7 +79,7 @@ arguments still wins. A repo with no entry keeps the default below.
 
 - Work repos default to endpoint `mr` and use every Jira and reviewer step.
 - Personal repos default to endpoint `branch`: the user checks the branch and merges it.
-  Skip Jira and reviewers. Open a PR only when the endpoint is `mr` from an explicit
+  Skip Jira and MR reviewer assignment. Open a PR only when the endpoint is `mr` from an explicit
   phrase or a `default_endpoints` entry. "ship to main" without "open a PR" merges the
   branch into its base locally, then pushes the base if it tracks a remote.
 
@@ -111,7 +112,7 @@ sharing a repo with sibling worktrees.
 The home repo is the one the session started in. Keep the run state in
 `$(git rev-parse --git-dir)/fullsend-ledger.md` of the home repo. Inside a linked worktree
 `--git-dir` resolves to that worktree's own directory, so concurrent runs never share a
-ledger, and it is never committed. The plan and notes of stage 2 live in the home checkout
+ledger, and it is never committed. Optional plans and notes of stage 2 live in the home checkout
 as `.fullsend/plan.md` and `.fullsend/notes.md`, because workers, isolated ones included,
 may be refused writes inside the git directory. Setup excludes `.fullsend/` from git.
 
@@ -158,9 +159,9 @@ sqlite3 -readonly "$HOME/Library/Application Support/orca/profiles/local-default
 
 If columns labelled Implement, Review, Verify, MR and Green all exist (any case), use one
 column per stage: Implement for stages 0 to 2, then the column named after stages 3 to 6,
-Green again for stage 7, and `completed` when the endpoint is reached. Stages 3 and 4 run
-together, so publish `3/8 review and verify` in Review, then `4/8 verify` in Verify once the review has
-reported. The fix round and its rerun stay in Verify. Pass the id, not the label: ids of
+Green again for stage 7, and `completed` when the endpoint is reached. When stages 3 and 4
+overlap, publish `3/8 review and verify` in Review, then `4/8 verify` in Verify once
+review reports. The fix round and its rerun stay in Verify. Pass the id, not the label: ids of
 columns made in the app need not match their label. Otherwise use the defaults:
 `in-progress` for stages 0 to 4, `in-review` from stage 5, `completed` at the endpoint.
 Set only ids that are configured. A blocked stage keeps its status, with the comment
@@ -214,11 +215,8 @@ Read the source fully: the ticket with its links and comments, or the whole Slac
 Write each source's acceptance criteria to the ledger: the ticket's own, or ones derived
 from the task text when it has none. Stages 2 to 4 read them from there.
 
-Send the codebase exploration to `Explore` with the criteria. It returns the repos
-involved, the approach, the open questions it found, and a file map: for each criterion,
-the paths with line ranges to read or change. Write the map to the ledger, so the stage 2
-workers start from pointers instead of searching. Explore cannot write files, so this
-session writes it.
+Map each criterion to its repo and relevant paths in the ledger. Use `Explore` for broad
+searches when useful. Record the approach and any open questions.
 
 Collect every open question (ambiguous scope, feature flags to create, test accounts,
 which environment to verify on, whether to leave a server running to try it) and ask them
@@ -259,7 +257,7 @@ card `--unread` and give one concise instruction.
 - At a hub outside Orca, leave the home checkout on its branch: every involved repo gets a worktree.
   The first takes `--parent-worktree current`, and the others take
   `--parent-worktree path:<first worktree>`, so the run folds under one card.
-- Add `.fullsend/` to `$(git rev-parse --git-common-dir)/info/exclude` of the home repo
+- If using plan or notes files, add `.fullsend/` to `$(git rev-parse --git-common-dir)/info/exclude` of the home repo
   unless it is there, so the plan and notes are never committed.
 - Jira: assign to the user and move to In Progress.
 
@@ -275,26 +273,13 @@ card `--unread` and give one concise instruction.
   instructions say it is cheap, or when the change is cross-cutting, and under
   [the machine lock](#the-machine-lock). Without a test suite, the verify stage carries
   the proof.
-- **Plan first.** A `worker` reads the ledger's file map and writes `.fullsend/plan.md`:
-  the ordered steps, the files each changes and the check that shows it done. It starts
-  `.fullsend/notes.md` and then works the steps in order. After each step it appends to
-  the notes what it changed, the decisions it made, the traps it hit and the `file:line`
-  pointers the next step needs.
-  Publish `2/8 implement` in the message that sends this brief, or the card shows intake
-  for the whole implementation.
-- **Step workers.** A worker stops after the step on which its context passes 100k
-  tokens, which `subagent-context-budget.py` tells it, and reports. Send the remaining
-  steps to a fresh `worker` whose brief names the plan and notes files and says to start
-  from the notes. Never resume a step worker: past 100k every request costs more, and an
-  agent idle over 5 minutes rewrites its whole cache when resumed.
-- Only a change of one or two files whose exact edit was known at intake stays in this
-  session.
-- Independent parts get a `worker` each, with `isolation: "worktree"`. Its brief tells it to
-  use paths relative to its worktree and keep scratch files inside it, because a command
-  that leaves the worktree is refused. A part whose brief is complete and needs no network
-  or follow-up goes to `codex-worker` instead, with the same isolation. Its brief names no
-  repo path, or Codex edits that checkout instead of the isolated one. When the task splits
-  into many independent units, or the user asked for a workflow, run them as a Workflow.
+- Publish `2/8 implement` before editing. For complex dependencies or handoffs, use
+  `.fullsend/plan.md` for steps and checks and `.fullsend/notes.md` for decisions,
+  progress and remaining work. Otherwise keep enough in the ledger to resume.
+- For parallel edits, isolate each independent part in a worktree with
+  `isolation: "worktree"`. Give workers relative paths and keep scratch files there.
+  Omit the original checkout path from a `codex-worker` brief to avoid edits there.
+  Use Workflow when requested or useful for many independent units.
 - **Stall check.** A background agent appends each step to the output file named when it
   launches, a symlink that `find -L` follows. Beside each agent the run waits on, run this
   in the background with a 2-hour timeout. It ends at least 15 minutes after it starts, once
@@ -320,28 +305,26 @@ card `--unread` and give one concise instruction.
 
 ### 3. Review
 
-Stages 3 and 4 start in the same message, on the same commit: neither changes the code, so
-neither waits for the other. That message takes the machine lock for the stage 4 verify
-worker, which launches as soon as the take returns, and calls the Skill tool with
-"locallensedreview" and args `--base <recorded base> --intent <ledger path> --compact`,
-once per repo, from inside that repo's checkout. Leave out `--autofix`, and do not rerun it after the fixes. The intent is
-the ledger's sources, their acceptance criteria and the intake answers.
+Review and verify the same commit, in parallel when useful. Call the Skill tool with
+"locallensedreview" and args `--base <recorded base> --intent <ledger path> --compact`
+plus any requested depth and lenses, once from each repo's checkout. Leave out
+`--autofix`. Repeat review after fixes if requested or risk changes. The ledger supplies
+the sources, acceptance criteria and intake answers.
 
-Write the findings at its fix bar to the ledger for the fix round in stage 4, where the
-fix worker runs an unconfirmed finding's check first and fixes it only if it holds. Write every
-other finding there too, and carry it into the MR description if it matters to a
-reviewer. The printed report ends the skill, not the run: the message that holds it also
+Write the findings at its fix bar to the ledger for the fix round in stage 4, where you
+run an unconfirmed finding's check first and fix it only if it holds. Write every
+other finding there too. Carry only confirmed findings relevant to reviewers into
+the MR description. The printed report ends the skill, not the run: the message that holds it also
 moves the card to stage 4.
 
 ### 4. Verify
 
-Prove the acceptance criteria in the running app, not only in tests. Delegate this to a
-`worker` with the criteria, the checkouts, how to start them, and
-[the machine lock](#the-machine-lock).
+Prove each criterion directly. Exercise app changes in the running app even when tests
+pass. For tools, run the affected command. For docs, check the instructions against
+the files and behavior they describe. If delegating, provide the criteria, checkout,
+startup instructions and [machine lock](#the-machine-lock) rules.
 
-- One shared local stack serves every run on this machine, so the worker runs it under a
-  token, as [the machine lock](#the-machine-lock) describes, and stops the stack before it
-  releases the token.
+- Hold the machine lock for the shared local stack and stop it before releasing the token.
 - Start the stack from this run's checkouts, so it serves this branch and not another
   run's code. Run Compose from the checkout and label every `docker run` container
   `--label llmfiles.worktree=<checkout path>`: `/orcacleanup` finds leftovers of a crashed
@@ -352,18 +335,12 @@ Prove the acceptance criteria in the running app, not only in tests. Delegate th
   by `-` as the session name: playwright-cli treats `/` as a path.
 - Report Pass or Fail per criterion with one line of evidence. Save screenshots of failures
   and of the main UI change in `fullsend-qa/`.
-- **Fix round.** Once review and verify have both reported, send the review findings at the
-  fix bar and every verify Fail to a fresh `worker`, the fix worker, in one brief. Give
-  each item with its `file:line` pointers, and the path of `.fullsend/notes.md`. It fixes,
-  commits, and appends to the notes. A fix needs the finding's lines, not the
-  implementation's history, so never resume a step worker for it. With neither, go to
-  stage 5.
-- **Rerun.** After the fixes, this session takes the lock again, and the verify worker
-  reruns only what they could change: the tests scoped to the changed files, every
-  criterion that failed, and every criterion whose code path a fix touched. Review fixes
-  get no other verify, so a criterion a fix might reach is rerun. A Fail in the rerun
-  blocks the run.
-- Run the [stall check](#2-implement) on the verify worker.
+- **Fix round.** After both reports, address each finding at the fix bar and every
+  verify Fail. Commit fixes and record outcomes in the ledger.
+- **Rerun.** After fixes, take the lock again for heavy checks. Rerun the tests
+  scoped to the changed files, every failed criterion and every criterion a fix might
+  affect. A Fail in the rerun blocks the run.
+- Run the [stall check](#2-implement) on any background verify worker.
 
 ### 5. MR
 
@@ -408,9 +385,8 @@ codes. Act on them this way:
   Any other manual job goes to the user.
 
 Every pushed commit needs its own green pipeline, so after a fix push the wait runs again on
-the new HEAD. A fresh fix worker, briefed with the failing job's log lines and
-`.fullsend/notes.md`, fixes failures caused by the change, pushes, and reports without waiting on the
-pipeline. A failure that is not caused by the change (flaky job, infra) gets one retry, then
+the new HEAD. Use the failing job's logs to fix failures caused by the change,
+commit and push. A failure that is not caused by the change (flaky job, infra) gets one retry, then
 goes in the report. Stop after three fix attempts per pipeline.
 
 ### 7. Land
@@ -440,10 +416,10 @@ A personal repo that ships to main without a PR has no MR, so only its local mer
   A failed request, or exit 3 (no finished pass in 45 minutes), means going on without the
   bot and saying so in the handoff's Open line.
 - **Threads.** Once the bot has finished and the pipeline is green, list the unresolved
-  threads (`glab mr note list <iid> --state unresolved`, review threads on GitHub). Send
-  them to a fresh fix worker in one brief, each with its `file:line`. It fixes what holds,
-  commits, pushes, and reports per thread: the fixing commit, or why it does not hold. Reply in each thread
-  with that, following **Writing MR Text** and `references/mr-comments.md` in `glab-cli`,
+  threads (`glab mr note list <iid> --state unresolved`, review threads on GitHub). Check
+  each against the current code. Fix what holds, commit and push. Reply in each thread
+  with the fixing commit or why the finding does not hold, following
+  **Writing MR Text** and `references/mr-comments.md` in `glab-cli`,
   then resolve it. A person's thread that was not fixed stays open, since they decide
   whether the reason holds. A fix push gets its own green pipeline: run the stage 6 wait on
   the new HEAD. Answer the threads in one round. Threads that arrive later belong to the

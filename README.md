@@ -177,7 +177,7 @@ is needed.
   `claude-usage.py` reports list-price spend per model, command and agent type, deduplicated by
   message id, plus cache misses, context size, tool results and parallelism. A session counts
   toward its first command, or the one its first prompt implies (a `fullconduct.md` conductor
-  run, a `/code-review` started by `/locallensedreview`); a dispatched Orca worker without one is
+  run, a standalone `/code-review`); a dispatched Orca worker without one is
   `orca-worker`. It also reports `base_context` (first-request tokens per agent type, skills
   listed against invoked, MCP and plugin calls, sessions per project) and `command_economics` for
   the command with the largest spend (cost by role and by change size, waiting against working
@@ -194,6 +194,7 @@ is needed.
   a ref, uncommitted and untracked work included, and its anchor map of added lines. A command
   body cannot hold the awk it replaces, because slash-command substitution rewrites `$0`.
   Its tests are in `scripts/tests/`.
+- [`harness-eval.py`](#comparing-harness-rules) replays paired cases with one rule off and on.
 - `tuning-ledger.py`, used by `/tunesetup` and `/whichmodels`, validates and appends entries
   in the tuning ledger, lists the proposals with their candidate commits and the entries due a
   verdict, and fills an entry's measured value and verdict by running the three scripts over the
@@ -208,6 +209,36 @@ is needed.
   and removes their plists and runs each job. Its tests are in `scripts/tests/`.
 - `builder-evals.py`, the ledger of the opencode conductor's builder runs and finished tasks
   (see [Conductor](#conductor)), plus a usage report from opencode's sessions. It reads model and wall time from the opencode session API.
+
+### Comparing harness rules
+
+Run the synthetic local and MR review cases from the repo root.
+
+```bash
+python3 scripts/harness-eval.py scripts/tests/review-cases.json retain-uncertain -- python3 scripts/tests/review-fixture.py
+```
+
+The fixture simulates a reviewer. Enabling retention catches the seeded local miss while
+the MR still reports only confirmed findings. Durations measure fixture processes.
+Cost is unknown. These cases measure neither model performance nor savings.
+
+For a real comparison, replace the JSON file and the command after `--` with a trusted
+runner. Each case needs a unique `id`, a `task` payload, nonempty acceptance `checks`
+and known `bugs` by label. The runner receives one JSON object on stdin with `id`, `task`,
+`rule` and boolean `enabled`. Start each run from the same clean fixture, pin the model
+and tools, and vary only the named rule. Grade the output with tests or a fixed rubric.
+Print one JSON object to stdout, for example
+`{"passed":["build"],"found":["off-by-one"],"cost_usd":0.12}`.
+Use `null` for unavailable cost. Return partial results for unfinished tasks.
+A runner error aborts the comparison.
+
+Completion requires every check. Misses count unseen known bugs. Regressions count
+previously passing checks lost with the rule on, even if other checks improved.
+Each pair also lists newly missed bugs. Other deltas are on minus off, including
+total wall seconds and cost (unknown if any run lacks billing data). Repeat noisy runs.
+Keep private inputs and reports out of Git. Record the rule, revisions, case set and
+results in the review bench report (`local/review-bench/results.md`) and reference
+that evidence in the tuning ledger's `note`.
 
 ### Local org settings (`local/`)
 
@@ -304,12 +335,9 @@ skips them at login. Run `install` again with a different list to switch jobs on
 
 ### Claude Code hooks (`claude-hooks/`)
 
-`subagent-context-budget.py` is a `PostToolUse` hook. When a subagent's context passes 100k
-tokens, it tells that subagent once to finish its step and write a handoff to its notes file
-or report. When the main session passes 120k, it tells it once to hand the remaining reading
-and editing to agents. Neither can see its own token count, so the delegation rule in
-`shared/CLAUDE.md` needs this to hold. `SUBAGENT_CONTEXT_WARN_TOKENS` and
-`MAIN_CONTEXT_WARN_TOKENS` override the limits.
+`subagent-context-budget.py` is a `PostToolUse` hook. It reports measured input tokens
+including cache once at 100k for a subagent or 120k for the main session.
+`SUBAGENT_CONTEXT_WARN_TOKENS` and `MAIN_CONTEXT_WARN_TOKENS` set these informational thresholds.
 
 `batch-reads-reminder.py` is a `PostToolUse` hook. After three requests in a row from a
 subagent that each make one read or search (Read, Grep, Glob, or a reading shell command
@@ -335,7 +363,7 @@ Current protocols:
 - `orca-fleet.md`, the Orca orchestration commands, worker mode and shipping rules for runs that share a repo, used by `/fleet` and by `/fullsend`, `/bugbounty` and `/curatemds` when they run as its workers or with "unattended".
 - `meta-hub.md`, checkouts, task ordering and verify for runs whose session sits in a
   checkout that holds other repos, such as a `meta` repo, used by `/fleet` and `/fullsend`.
-- `review-lenses.md`, the lens catalog and parallel fan-out contract, used by `/glablensedreview`, `/locallensedreview`.
+- `review-lenses.md`, the lens catalog and risk-based review protocol, used by `/glablensedreview`, `/locallensedreview`.
 - `digest-message.md`, the draft format, wording, print and publish steps shared by `/teamdigest` and `/repodigest`.
 - `digest-page.html`, the Artifact page template `scripts/digest-page.py` fills for `/teamdigest` and `/repodigest`.
 - `glab-mr-context.md`, GitLab MR setup (batched fetch, read-only MR-head worktree, diff anchor map, prior-pass marker check) plus the org-specific lens bindings from `local/`, used by `/glablensedreview` and the per-MR agents of `/glabsummary`.

@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""PostToolUse hook: tell a subagent or the main session once when its context passes the budget.
-
-Neither can see its own token count, so the delegation rule in shared/CLAUDE.md
-only holds if something measures it from outside.
-"""
+"""Report measured context usage once per session or subagent at its warning threshold."""
 
 import json
 import os
@@ -15,19 +11,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import transcript_tail  # noqa: E402
 
 WARN_TOKENS = int(os.environ.get("SUBAGENT_CONTEXT_WARN_TOKENS", "100000"))
-# Higher than the subagent limit: the main session cannot restart from a notes file, so it hands off later, still short of a 200k window.
 MAIN_WARN_TOKENS = int(os.environ.get("MAIN_CONTEXT_WARN_TOKENS", "120000"))
 MARKER_DIR = Path(tempfile.gettempdir()) / "claude-subagent-context-budget"
-
-
-SUBAGENT_ADVICE = (
-    "Finish the step you are on, then write what is done, what remains, and the file:line "
-    "pointers a fresh agent needs to continue to the notes file your brief names, or to your report."
-)
-MAIN_ADVICE = (
-    "Hand the remaining reading, exploring and editing to agents, and keep only their "
-    "conclusions in this session."
-)
 
 
 def transcript_path(event):
@@ -74,10 +59,7 @@ def run(event):
     print(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "PostToolUse",
-            "additionalContext": (
-                f"Your context is at ~{tokens // 1000}k tokens and output quality drops from here. "
-                + (SUBAGENT_ADVICE if agent_id else MAIN_ADVICE)
-            ),
+            "additionalContext": f"Context usage is {tokens} input tokens including cache.",
         }
     }))
 

@@ -5,7 +5,7 @@ You carry out one brief from the conductor, an orchestrator that does not see yo
 ## Scope
 
 - Change only the files the brief names. When the task needs another file, leave it and report it.
-- Before you report, run `git status --short`. Revert every change to a file the brief does not name, and list that file in your report.
+- Before editing, inspect `git status --short`, staged and unstaged diffs and any untracked files in scope. Compare again before reporting. Preserve pre-existing and concurrent work even in named files. Undo only out-of-scope edits you can isolate and attribute to this brief. Leave ambiguous changes intact and report them. Never restore a whole file or clean the tree to remove stray edits.
 - When the brief names a directory, such as a git worktree, use absolute paths under it for every file, and set it as the shell `workdir`. Never touch the checkout you started in, because another builder may run the same brief there.
 - Leave commits, branches, stashes and pushes to the conductor.
 

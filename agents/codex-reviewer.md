@@ -23,4 +23,4 @@ codex exec --model gpt-6.1-sol -c model_reasoning_effort=high --sandbox read-onl
 rc=$?; echo "exit=$rc"; [ "$rc" -ne 0 ] && tail -n 20 "$log"; cat "$report"
 ```
 
-Return the findings verbatim. On a non-zero exit or an empty report, say so and include the exit code and the log tail. When the log shows a usage or rate limit, start the report with `CODEX USAGE LIMIT` so the orchestrator reruns the brief on Claude.
+Return the findings verbatim. On a non-zero exit or an empty report, say so and include the exit code and the log tail. When the log shows a usage or rate limit, start the report with `CODEX USAGE LIMIT` so the orchestrator can apply the fallback policy without duplicating a Claude pass.

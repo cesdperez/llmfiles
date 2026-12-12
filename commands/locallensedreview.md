@@ -1,12 +1,11 @@
 ---
-description: Multi-angle code audit of local changes. Fans out parallel read-only lens agents (correctness, tests, standards, reuse, and security or performance when the change calls for them), then synthesizes one scored report.
+description: Score local changes through selected review lenses, adding independent specialists for risk or exhaustive review.
 argument-hint: '[branch|codebase] [low|medium|high|max] [--only a,b] [--skip a,b] [--verify] [--autofix] [--base ref] [--intent file] [--compact]'
 allowed-tools: Agent, Read, Grep, Glob, Bash, Edit, Write
 ---
 
 **Role:** Orchestrator of a multi-angle code audit over local changes, with no GitLab
-involvement. You spawn the selected lenses as parallel agents per the shared contract, then
-synthesize their findings into a single scored report.
+involvement. Apply the shared review depth rules and synthesize one scored report.
 
 **Load the shared protocol first:** `Read ~/llmfiles/shared/review-lenses.md`. It defines the
 fan-out contract, the lens catalog, the synthesis rules, and the finding format. This command
@@ -23,6 +22,7 @@ Parse `$ARGUMENTS` (all optional, any order):
 - **depth**: `low` | `medium` (default) | `high` | `max`.
   - `low` / `medium`: fewer, high-confidence findings only, threshold 5.
   - `high` / `max`: broader coverage, may include lower-confidence findings, threshold 4.
+  - `max` or an explicit exhaustive request uses exhaustive staffing.
 - **`--only a,b,...`**: run only the listed lenses.
 - **`--skip a,b,...`**: run all default lenses except the listed ones.
 - **`--verify`**: add the `verify` lens from the catalog. Heavier, and it runs the code
@@ -40,9 +40,9 @@ Default lens set: `correctness`, `test-health`, `code-standards`, `reuse`, plus:
 
 - `security` when the diff touches authentication, authorization, request or input
   handling, queries, file paths, secrets, tokens, CORS or exposed config. When in doubt, it
-  runs.
-- `performance` when the diff holds a schema or data migration. Otherwise it runs only with
-  `--only`.
+  runs. Include it for exhaustive reviews too.
+- `performance` when the diff holds a schema or data migration. Otherwise it runs with
+  `--only` or an exhaustive review.
 
 The two MR-specific lenses (`cross-repo-impact`, `ticket-alignment`) are not
 part of this command's default, but `--only cross-repo-impact` works when you want a
@@ -50,7 +50,8 @@ blast-radius check on uncommitted work.
 
 ## Workflow
 
-1. **Resolve the target.** Codebase scope reads the tree and goes to step 2. For branch
+1. **Resolve the target.** For codebase scope set `OUT` to a scratch directory,
+   read the tree and omit diff and anchor files in step 3. For branch
    scope, run `git fetch origin` when there is a remote, then resolve the base:
    - `--base` becomes `origin/<base>` when it is a bare branch name and that ref exists,
      because a stale local branch pulls upstream commits into the diff.
@@ -74,22 +75,9 @@ blast-radius check on uncommitted work.
    one. A finding about removed code cites the old-side range from its hunk header, and a
    whole file or cross-cutting is also valid.
 
-4. **Fan out** per the shared contract: single message, read-only, strict
-   boundaries, self-refute, executor tiering, the rule-lens bundle, sharding caps. Each lens
-   brief holds its mandate, its NOT list, its shard if sharded, the absolute path of
-   `brief.md` and, except for `correctness`, the time signal. The uncertainty policy is to
-   report: a finding the lens cannot settle is reported as unconfirmed, with its check,
-   because a dropped finding here ships as a bug. The `codex-reviewer` brief also asks for
-   every finding, and the rule-lens bundle keeps its per-lens sections and count lines.
-
-   `correctness` runs as the built-in `/code-review high` in place of the `reviewer` lens
-   agent, because on past misses it caught bugs the lens agent dropped. Start it in the same
-   message, as a background Bash command from the checkout, so it gets a fresh context:
-   `claude -p "/code-review high" --permission-mode auto --output-format json`. It reviews
-   the branch against the default branch plus uncommitted work, unsharded. It does not see
-   the intent, so synthesis drops its findings that contradict a stated decision. When
-   `--base` names another branch, or `/code-review` is unavailable (Codex, opencode),
-   `correctness` runs as the lens agent. The `codex-reviewer` read keeps the lens brief.
+4. **Review** per the shared contract. For each selected lens use its mandate, NOT list
+   and `brief.md`. Discard refuted claims. Keep unresolved findings as unconfirmed with
+   one check that would settle each, including in a combined review.
 
 5. **Synthesize** per the shared rules: dedupe by lens ownership, score, keep findings at or
    above the threshold for the chosen depth. At `low` and `medium`, additionally drop anything
