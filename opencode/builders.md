@@ -58,3 +58,18 @@ After a failure, a narrowed retry in a fresh session, and a second failure:
 | `gpt-6.1-terra#low` | 16, 16 | 26, 27 |
 | `sonnet#low` | 9, 9 | 9, 9 |
 | `haiku` | 8, 11 | 23, 20 |
+
+## Specialist versus general worker
+
+For a routing decision, replay the same representative briefs by kind with
+`python3 ~/llmfiles/scripts/harness-eval.py <cases.json> specialist -- <runner>`.
+Use the runner contract in README, Comparing harness rules. When `enabled` is false
+use the general `worker` role, when true use the routed builder contract. Pin the
+same model, effort, tools, write scope and clean starting files on both sides to
+isolate the role. A comparison using different deployed models measures the whole
+route. Label it separately.
+
+Grade final diffs with identical acceptance checks and seeded defects. Compare
+completion, lost checks and new misses before duration and known cost. Include
+retries in wall time. Repeat noisy pairs. Use `builder-evals.py summary` for live
+pass and escalation rates. Keep offline runs out of the live ledger.

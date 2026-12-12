@@ -4,7 +4,7 @@ Bash run_in_background from the checkout: it polls on its own, so the session sp
 nothing while it waits, and its exit re-invokes the session.
 
 Usage: pipeline-wait.py [--sha HEAD] [--ref <branch> | --mr <iid>] [-C <checkout>]
-                        [--interval 30] [--appear-timeout 600] [--timeout 6600]
+                        [--interval 30] [--appear-timeout 600] [--timeout 6600] [--idle-timeout 1800]
 
 The origin remote picks the forge. GitHub goes through `gh`, anything else through
 `glab`. On GitLab it follows the newest pipeline for the commit, so a pipeline started
@@ -27,12 +27,14 @@ Exit codes:
      (or every GitHub run) was skipped. That is not green, since no job checked it.
   4  the pipeline waits on a person: a GitLab `manual` job that blocks it, or a GitHub
      run in `action_required` or `waiting`. manual_jobs names them.
-  5  still running at --timeout. Start the wait again. The default stays under the
-     2-hour limit of a background Bash command.
+  5  total timeout or no visible pipeline/run progress within --idle-timeout.
+     Includes reason, elapsed_s, idle_s and the last known status. Check job activity
+     before resuming. A long job can keep the same pipeline status throughout.
 """
 
 import argparse
 import json
+import math
 import subprocess
 import sys
 import time
@@ -99,6 +101,8 @@ def gitlab_status(api, sha, ref=None, mr=None):
         return None
     state = p["status"]
     result = {"state": state, "url": p.get("web_url"), "failed_jobs": [], "manual_jobs": []}
+    if state not in GITLAB_DONE:
+        result["pipeline_id"] = p["id"]
     if state in ("failed", "canceled", "manual"):
         jobs = all_pages(api, f"projects/:id/pipelines/{p['id']}/jobs")
         result["failed_jobs"] = [j["name"] for j in jobs if j["status"] == "failed" and not j.get("allow_failure")]
@@ -124,6 +128,7 @@ def github_status(api, sha, ref=None):
         # A run in `waiting` holds for a deployment approval, which only a person gives.
         state = "action_required" if all(r["status"] == "waiting" for r in pending) else "running"
         return {"state": state, "url": pending[0]["html_url"], "failed_jobs": [],
+                "pending": sorted((r["id"], r.get("run_attempt", 1), r["status"]) for r in pending),
                 "manual_jobs": [r["name"] for r in pending if state == "action_required"]}
     broken = [r for r in runs if r["conclusion"] not in GITHUB_OK]
     waiting = [r for r in broken if r["conclusion"] in GITHUB_WAITS_ON_PERSON]
@@ -147,8 +152,10 @@ def github_code(status):
     return {"success": 0, "failed": 1, "skipped": 3, "action_required": 4}.get(status["state"])
 
 
-def wait(status_of, code_of, sha, interval, appear_timeout, timeout, sleep=time.sleep, clock=time.monotonic):
-    start, failures, seen = clock(), 0, False
+def wait(status_of, code_of, sha, interval, appear_timeout, timeout,
+         sleep=time.sleep, clock=time.monotonic, idle_timeout=1800):
+    start = changed = clock()
+    last, failures = None, 0
     while True:
         try:
             status = status_of(sha)
@@ -157,18 +164,23 @@ def wait(status_of, code_of, sha, interval, appear_timeout, timeout, sleep=time.
             failures += 1
             if failures >= MAX_CLI_FAILURES:
                 return 2, {"state": "error", "sha": sha, "error": f"{type(e).__name__}: {e}"}
-            status = None if not seen else {"state": "unknown"}
+            status = None
+        now = clock()
         if status is not None:
-            seen = True
             code = code_of(status)
             if code is not None:
                 return code, {**status, "sha": sha}
-        elapsed = clock() - start
-        if not seen and elapsed >= appear_timeout:
+            if status != last:
+                last, changed = status, now
+        elapsed, idle = now - start, now - changed
+        if last is None and elapsed >= appear_timeout:
             return 3, {"state": "none", "sha": sha}
-        if elapsed >= timeout:
-            return 5, {**(status or {"state": "running"}), "sha": sha}
-        sleep(interval)
+        if elapsed >= timeout or (last and idle >= idle_timeout):
+            return 5, {**(last or {"state": "unknown"}), "sha": sha,
+                       "reason": "timeout" if elapsed >= timeout else "stalled",
+                       "elapsed_s": elapsed, "idle_s": idle}
+        remaining = appear_timeout - elapsed if last is None else idle_timeout - idle
+        sleep(min(interval, timeout - elapsed, remaining))
 
 
 def forge_of(origin_url):
@@ -185,7 +197,10 @@ def main():
     ap.add_argument("--interval", type=float, default=30)
     ap.add_argument("--appear-timeout", type=float, default=600)
     ap.add_argument("--timeout", type=float, default=6600)
+    ap.add_argument("--idle-timeout", type=float, default=1800)
     a = ap.parse_args()
+    if not all(math.isfinite(n) and n > 0 for n in (a.interval, a.timeout, a.idle_timeout, a.appear_timeout)):
+        ap.error("interval and timeouts must be positive finite seconds")
     try:
         sha = run(["git", "rev-parse", a.sha], a.checkout).strip()
         forge = forge_of(run(["git", "remote", "get-url", "origin"], a.checkout))
@@ -198,7 +213,8 @@ def main():
     else:
         api = api_for("glab", a.checkout)
         status_of, code_of = (lambda s: gitlab_status(api, s, a.ref, a.mr)), gitlab_code
-    code, result = wait(status_of, code_of, sha, a.interval, a.appear_timeout, a.timeout)
+    code, result = wait(status_of, code_of, sha, a.interval, a.appear_timeout, a.timeout,
+                        idle_timeout=a.idle_timeout)
     print(json.dumps(result))
     sys.exit(code)
 

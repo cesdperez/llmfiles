@@ -52,13 +52,16 @@ If `commits`, `mrs_authored` and `review_activity` are all empty, say the day lo
 had no code or review activity and carry on with step 2. Do not stop; meetings, analysis
 and unblocking still count as work.
 
-## Step 2: spawn agents in parallel
+## Step 2: gather independent evidence
 
-All agents in **one message** so they run concurrently, each a named executor so model and
-effort stay pinned. Never do this work yourself sequentially.
+Start Slack and calendar once alongside transcript work, within available slots.
 
-**Session agents.** Split `sessions[]` across agents, at most 8 transcripts each, capped at
-3 agents. Give each its file list and the script's `window` verbatim plus:
+**Sessions.** The collector assigns each path a `batch` by project and file size.
+Keep related work together. Combine small related batches or split bulky ones to fit
+context. Stream a small day here. For larger days give independent batches to
+`worker-fast`, at most three transcript workers concurrently. Queue further batches
+until every path is accounted for, even beyond 24 sessions. If slots are unavailable,
+process the queue here. Use this brief with each file list and the script's `window`:
 
 > Read these Claude Code transcripts and report what work happened in them on `<day>`.
 > Files: `<paths>`
@@ -71,6 +74,8 @@ effort stay pinned. Never do this work yourself sequentially.
 > Extract the human `user` messages (`type == "user"` where `message.content` is text, not a
 > `tool_result`) to get the ask, and enough assistant text to get the outcome.
 >
+> List processed and unreadable paths separately. Include timestamps for starts and
+> outcomes so later batches can close earlier loose ends.
 > Return a flat list. One entry per distinct piece of work, not per session. For each:
 > what the work was, the service or product area it touched, any Jira keys verbatim
 > (`<team_jira_project>-123`, `<other_jira_examples>`), and its state: shipped, in progress, blocked, or
@@ -98,7 +103,7 @@ effort stay pinned. Never do this work yourself sequentially.
 > Skip anything that is not `<org_name>` work. Skip tooling and prompt tinkering unless it
 > changed something the team uses. Report facts, no editorialising.
 
-**Slack agent.** One agent, with:
+**Slack agent.** One `worker-fast` with connector access, with:
 
 > Report what `<slack_user_name>` (`<slack_user_id>`) discussed on Slack on `<day>`, for a team standup.
 >
@@ -147,6 +152,11 @@ effort stay pinned. Never do this work yourself sequentially.
 > an all-staff list such as `<all_staff_list>`.
 
 ## Step 3: write the Slack post
+
+Reconcile processed paths against `sessions[]`. Recover any missing batch, report
+unreadable paths as gaps in Sources and count only distinct sessions read. Merge
+evidence by ticket or work across projects in time order. Drop loose ends closed by
+later evidence that day and flag uncertain ones.
 
 My team owns the `<team_jira_project>` Jira project. Split the work on that:
 
@@ -219,7 +229,7 @@ Sources: N commits, N MRs authored, N MRs reviewed, N Claude sessions, Slack, ca
 
 ### Rules
 
-- Loose ends come only from the session agents' `loose_ends` and the Slack agent's
+- Loose ends come only from the transcript batches' `loose_ends` and the Slack agent's
   `unattended`. Do not go looking for extra work to flag.
 - **Evidence or nothing.** Every line traces to a transcript quote or a Slack message. No
   "you probably should also". A day with no loose ends prints only the sources line, and that
@@ -254,7 +264,7 @@ These produced wrong output before. Keep them.
   `day` from its output rather than working it out again, or a Monday recap will cover Sunday.
 - **Timestamps are UTC, the working day is local.** Transcripts and GitLab events both use
   UTC, so late-afternoon local work lands on the same UTC date but early-morning work does
-  not. The script handles the GitLab side; the session agents get the script's `window`.
+  not. The script handles the GitLab side; the transcript batches use the script's `window`.
 - **The same commit appears several times under `--all`.** Feature branch, rebase, and the
   copy on the default branch. The script dedupes by subject; do not count raw commits.
 - **`review_activity.commented` counts comments, not MRs.** Use `mrs_reviewed` for the count.
@@ -263,7 +273,7 @@ These produced wrong output before. Keep them.
 - **No Slack reply is not proof of no answer.** I answer in MR comments, in a call, or at a
   desk, and Slack never sees it. Report unanswered messages as "no reply in the thread", and
   let me be the one to say it was handled elsewhere.
-- **Loose ends only see one day.** The session agents filter to `<day>`, so work I finished
+- **Loose ends only see one day.** Filter transcripts to `<day>`, so work I finished
   the next morning still looks abandoned. Anything whose only evidence is the day ending
   mid-task gets "may already be closed".
 - **A loose end that is really a blocker belongs in the post.** If someone else is waiting on

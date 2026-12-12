@@ -1,6 +1,6 @@
 ---
 description: Curate a repo's agent-facing .md files (CLAUDE.md, AGENTS.md, rules, skills, commands, agents, and the docs they route to) so agents load less and hit fewer wrong turns. Use when the user asks for /curatemds, or to curate, tidy or DRY agent docs. Proposes first. "autofix" applies, "deep" adds reviewers that check claims against the code, and "commit" or "ship to main" go further.
-argument-hint: '[a path | this branch | a boundary, e.g. "stop at group level"] [autofix] [deep] [commit|ship to main] [unattended]'
+argument-hint: '[a path | this branch | a boundary, e.g. "stop at group level"] [autofix] [deep] [--harness] [commit|ship to main] [unattended]'
 ---
 
 # /curatemds
@@ -15,6 +15,7 @@ Read `$ARGUMENTS` as plain words, in any order:
 
 - **A scope**: a path, "this branch", or a boundary. See [Scope](#scope).
 - **"autofix"**, "autoapply", "fix all" or `--apply`: apply without waiting for approval. Without it, propose and stop.
+- **"harness audit"** or `--harness`: add the [harness audit](#harness-audit) to the audit step.
 - **"deep"** or `--deep`: add the [Deep](#deep) steps. Run them only when asked, because the reviewers cost several hundred thousand tokens.
 - **"commit"**, "push", "ship to main" or "open a PR": see [Shipping](#shipping). Without one, leave the edits uncommitted.
 - **"unattended"**: nobody will answer, so it implies autofix.
@@ -45,6 +46,22 @@ One pass in this session, without subagents.
    - paths, scripts, and commands named that no longer exist. Check them with `ls`, `grep`, and the package scripts. Run a documented command when it is fast and changes nothing. The rest belongs to deep.
 3. **Propose:** the [table](#proposal). Stop here without autofix.
 4. **Apply** in this session, following [Apply](#apply).
+
+## Harness audit
+
+Only when requested, trace an in-scope task from its entry point through checked-in
+configuration, hooks and commands. Look for:
+
+- hooks that fire on unrelated calls, duplicate reads or block recovery,
+- execution limits, deadlines, retries and waits that truncate work or restart forever,
+- delegation that loses context, duplicates investigation or exhausts available slots,
+- repeated acceptance checks on unchanged inputs and missing integrated checks.
+
+Cite the trigger, observed effect or plausible failure, and the smallest change that
+preserves the guardrail. Distinguish measured costs from guesses. Use existing fixtures
+or supplied traces. Never fire live hooks or change permissions to test a finding.
+Include these rows in the proposal. Harness code and settings are report-only unless
+the user explicitly authorizes those edits, even with autofix or unattended.
 
 ## Deep
 
