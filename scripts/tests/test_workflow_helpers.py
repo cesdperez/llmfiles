@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -95,7 +96,7 @@ else: sys.exit(1)
         db = self.root / "state.db"
         self.cli("orca-status.py", db, error=True)
         self.assertFalse(db.exists())
-        with sqlite3.connect(db) as conn:
+        with closing(sqlite3.connect(db)) as conn, conn:
             conn.execute("create table profile_state_documents(domain, payload)")
             labels = ["IMPLEMENT", "Review", "Verify", "MR", "Green"]
             statuses = [dict(id=str(i), label=s) for i, s in enumerate(labels)] + [
@@ -109,7 +110,7 @@ else: sys.exit(1)
             self.cli("orca-status.py", db),
             ["0", "0", "0", "1", "2", "3", "4", "4", "completed"],
         )
-        with sqlite3.connect(db) as conn:
+        with closing(sqlite3.connect(db)) as conn, conn:
             conn.execute(
                 "update profile_state_documents set payload=?",
                 (
