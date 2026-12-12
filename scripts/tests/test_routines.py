@@ -250,9 +250,88 @@ class RunJob(unittest.TestCase):
         patcher = mock.patch.object(rt, "LOG_DIR", Path(self.tmp.name))
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.root = Path(self.tmp.name)
+        env = mock.patch.dict(os.environ, {"PATH": str(self.root), rt.CONFIG_ENV: str(self.root / "config")})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def fake(self, body):
+        path = self.root / "claude"
+        path.write_text(f"#!{rt.sys.executable}\nimport json, sys, time\n" + body)
+        path.chmod(0o700)
+
+    def test_timeout_keeps_early_problem_without_raw_stream(self):
+        self.fake("""
+print(json.dumps({"type":"user","message":{"content":[{"type":"tool_result","is_error":True,
+    "content":"Exit code 1: missing credentials SECRET"}]}}), flush=True)
+print("command not found: SECRET", file=sys.stderr, flush=True)
+time.sleep(10)
+""")
+        with mock.patch.object(rt, "CLAUDE_TIMEOUT_S", 0.6), mock.patch("builtins.print") as logs:
+            self.assertEqual(rt.run_job("morning"), 124)
+        journal = (self.root / "events.jsonl").read_text()
+        self.assertNotIn("SECRET", journal + str(logs.call_args_list))
+        events = [json.loads(line)["event"] for line in journal.splitlines()]
+        self.assertEqual(events[0], "started")
+        self.assertIn("missing credentials", events)
+        self.assertIn("unavailable tool", events)
+        self.assertEqual(events[-1], "timeout")
+        self.assertFalse(list(self.root.glob("*.md")))
+
+    def test_stream_writes_only_successful_result(self):
+        self.fake("""
+print(json.dumps({"type":"assistant","message":{"content":[{"type":"text","text":"PROBLEM: incomplete work"}]}}))
+print(json.dumps({"type":"result","subtype":"success","result":"notes"}))
+""")
+        with mock.patch("builtins.print"):
+            self.assertEqual(rt.run_job("morning"), 0)
+        self.assertEqual(next(self.root.glob("*.md")).read_text(), "notes\n")
+        self.assertIn("incomplete work", (self.root / "events.jsonl").read_text())
+
+    def test_budget_error_does_not_replace_a_draft_even_on_zero_exit(self):
+        self.fake("""
+print(json.dumps({"type":"result","subtype":"error_max_budget_usd","result":"partial SECRET"}))
+""")
+        draft = self.root / f"dailyworkrecap-{rt.date.today()}.md"
+        draft.write_text("original")
+        with mock.patch("builtins.print"):
+            self.assertNotEqual(rt.run_job("morning"), 0)
+        self.assertEqual(draft.read_text(), "original")
+        journal = (self.root / "events.jsonl").read_text()
+        self.assertIn("budget exhausted", journal)
+        self.assertIn("failed", journal)
+        self.assertNotIn("SECRET", journal)
+
+    def test_missing_cli_records_failure(self):
+        with mock.patch("builtins.print"):
+            self.assertNotEqual(rt.run_job("glabsummary"), 0)
+        journal = (self.root / "events.jsonl").read_text()
+        self.assertIn("unavailable tool", journal)
+        self.assertIn("failed", journal)
+
+    def test_nightly_runs_only_python_cleanup_after_update(self):
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/orca-cleanup.py").write_text(
+            "import os, sys\nprint(os.environ['LLMFILES_ORCACLEANUP_CONFIG'])\n"
+            "print('failure', file=sys.stderr)\nsys.exit(9)")
+        with mock.patch.object(rt, "REPO", self.root), mock.patch.object(rt, "update_all") as update, \
+                mock.patch.dict(os.environ, {"LLMFILES_ORCACLEANUP_CONFIG": "fixture"}), \
+                mock.patch("builtins.print") as logs:
+            self.assertEqual(rt.run_job("nightly"), 9)
+        update.assert_called_once_with("nightly")
+        self.assertIn("fixture", str(logs.call_args_list))
+        self.assertIn("failure", str(logs.call_args_list))
+
+    def test_cleanup_action_errors_keep_script_exit_code(self):
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/orca-cleanup.py").write_text("""print('{"errors":["failed action"]}')""")
+        with mock.patch.object(rt, "REPO", self.root), mock.patch.object(rt, "update_all"), \
+                mock.patch("builtins.print"):
+            self.assertEqual(rt.run_job("nightly"), 0)
+        self.assertIn("incomplete work", (self.root / "events.jsonl").read_text())
 
     def test_morning_denies_every_write_tool_without_prompts(self):
-        with mock.patch.object(rt, "run", return_value=(0, "draft", "")) as run, \
+        with mock.patch.object(rt, "stream_claude", return_value=(0, "draft", "")) as run, \
                 mock.patch("builtins.print"):
             rt.run_job("morning")
         cmd = run.call_args.args[0]
@@ -262,17 +341,32 @@ class RunJob(unittest.TestCase):
         self.assertIn("Bash(glab:*)", denied)
 
     def test_glabsummary_denies_approve_and_merge(self):
-        with mock.patch.object(rt, "run", return_value=(0, "", "")) as run, \
+        with mock.patch.object(rt, "stream_claude", return_value=(0, "", "")) as run, \
                 mock.patch("builtins.print"):
             rt.run_job("glabsummary")
         cmd = run.call_args.args[0]
         self.assertIn("Bash(glab mr merge:*)", cmd[cmd.index("--disallowedTools") + 1])
 
     def test_zero_budget_cap_is_passed(self):
-        with mock.patch.object(rt, "run", return_value=(0, "", "")) as run:
-            rt.claude("/x", {"max_budget_usd": 0})
+        with mock.patch.object(rt, "stream_claude", return_value=(0, "", "")) as run:
+            rt.claude("/x", {"max_budget_usd": 0}, record=mock.Mock())
         cmd = run.call_args.args[0]
         self.assertEqual(cmd[cmd.index("--max-budget-usd") + 1], "0")
+        self.assertIn("USD 0", cmd[cmd.index("--append-system-prompt") + 1])
+
+    def test_limits_match_enforcement(self):
+        for budget in (None, 2.75):
+            with mock.patch.object(rt, "stream_claude", return_value=(0, "", "")) as run, \
+                    mock.patch.object(rt.time, "time", return_value=0), \
+                    mock.patch.object(rt.time, "monotonic", return_value=1):
+                rt.claude("/x", {"max_budget_usd": budget}, record=mock.Mock())
+            cmd, deadline, _, end = run.call_args.args
+            self.assertEqual(end, 2700)
+            prompt = cmd[cmd.index("--append-system-prompt") + 1]
+            self.assertIn("1970-01-01T00:45:00+00:00", prompt)
+            self.assertEqual(deadline, 2701)
+            self.assertEqual("--max-budget-usd" in cmd, budget is not None)
+            self.assertIn("USD 2.75" if budget else "No routine spending cap", prompt)
 
     def test_failed_run_keeps_the_existing_draft(self):
         draft = Path(self.tmp.name) / "draft.md"
@@ -289,6 +383,26 @@ class RunJob(unittest.TestCase):
                 mock.patch("builtins.print"):
             rt.run_command("morning", "/x", {}, out_file=draft)
         self.assertEqual(draft.read_text(), "notes\n")
+
+
+class CodexDeadline(unittest.TestCase):
+    def test_forwarders_use_earlier_scheduled_deadline_and_literal_task(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q", tmp], check=True)
+            codex = root / "codex"
+            codex.write_text(f"#!{rt.sys.executable}\nimport sys, pathlib\n"
+                             "pathlib.Path(sys.argv[sys.argv.index('-o')+1]).write_text(sys.argv[-1])")
+            codex.chmod(0o700)
+            env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], TMPDIR=tmp,
+                       LLMFILES_DEADLINE="1000000000")
+            for agent in ("worker", "reviewer"):
+                doc = (rt.REPO / f"agents/codex-{agent}.md").read_text()
+                snippet = doc.split("```bash\n")[1].split("\n```")[0].replace("<repo path>", tmp)
+                snippet = snippet.replace("<brief>", "$(echo task)").replace("<mandate>", "$(echo task)")
+                output = subprocess.check_output(["bash", "-c", snippet], cwd=tmp, env=env, text=True)
+                self.assertIn("Hard deadline 2001-09-09T01:46:40+00:00", output)
+                self.assertIn("$(echo task)", output)
 
 
 class RenderPlist(unittest.TestCase):
@@ -330,6 +444,14 @@ class RenderPlist(unittest.TestCase):
             with mock.patch.object(rt, "INSTALLED_REPO", Path(tmp)), \
                     mock.patch.dict(os.environ, env, clear=True):
                 self.assertEqual(rt.installed_settings()["nightly"]["hour"], 1)
+
+    def test_cleanup_config_is_only_passed_to_nightly(self):
+        key = "LLMFILES_ORCACLEANUP_CONFIG"
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {key: "/fixtures/keep.json"}):
+            for job in ("nightly", "morning"):
+                path = rt.write_plist(job, rt.JOBS, tmp)
+                env = plistlib.loads(path.read_bytes())["EnvironmentVariables"]
+                self.assertEqual(env.get(key), "/fixtures/keep.json" if job == "nightly" else None)
 
     def test_config_override_is_persisted_into_the_plist(self):
         with tempfile.TemporaryDirectory() as tmp, \

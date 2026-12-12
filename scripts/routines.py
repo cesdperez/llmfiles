@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scheduled routines that launchd runs: a nightly repo update followed by /orcacleanup, a
+"""Scheduled routines that launchd runs: a nightly repo update followed by orca-cleanup.py, a
 weekday /dailyworkrecap draft, and /glabsummary, which installs switched off.
 
 Usage:
@@ -16,12 +16,15 @@ template in local.example/).
 import json
 import os
 import plistlib
+import re
+import selectors
 import shutil
+import signal
 import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 HOME = Path.home()
@@ -33,7 +36,7 @@ CONFIG_ENV = "LLMFILES_ROUTINES_CONFIG"
 LABEL_PREFIX = "com.llmfiles.routines."
 WEEKDAYS = [1, 2, 3, 4, 5]
 JOBS = {
-    "nightly": {"hour": 3, "minute": 0, "weekdays": [], "model": "sonnet", "max_budget_usd": 3},
+    "nightly": {"hour": 3, "minute": 0, "weekdays": []},
     "morning": {"hour": 8, "minute": 30, "weekdays": WEEKDAYS, "max_budget_usd": 10},
     "glabsummary": {"hour": 9, "minute": 0, "weekdays": WEEKDAYS, "max_budget_usd": 20},
 }
@@ -61,7 +64,9 @@ BOOTSTRAP_TRIES = 4
 UNATTENDED = (
     "This is a scheduled run and nobody is at the keyboard. Never ask a question: take the "
     "default for every choice and carry on. End with what you skipped or could not do and why, "
-    "because your final reply is the only log. Run Bash commands in the foreground with a "
+    "and as each problem occurs, emit a separate progress line with one of these labels: "
+    "PROBLEM: missing credentials, PROBLEM: unavailable tool, PROBLEM: incomplete work. "
+    "Keep these lines out of the final draft. Run Bash commands in the foreground with a "
     "timeout of up to 600000 ms, since the run ends when your reply does."
 )
 NO_POSTING = (
@@ -128,8 +133,10 @@ def launchd_path():
 
 def write_plist(job, settings, directory):
     python = shutil.which("python3") or sys.executable
-    config = os.environ.get(CONFIG_ENV)
-    env = {CONFIG_ENV: str(Path(config).expanduser().absolute())} if config else None
+    keys = [CONFIG_ENV]
+    if job == "nightly":
+        keys.append("LLMFILES_ORCACLEANUP_CONFIG")
+    env = {key: str(Path(os.environ[key]).expanduser().absolute()) for key in keys if os.environ.get(key)}
     plist = render_plist(job, settings[job], INSTALLED_REPO, python, launchd_path(), env=env)
     path = Path(directory) / f"{label(job)}.plist"
     path.write_bytes(plistlib.dumps(plist))
@@ -395,23 +402,142 @@ def update_all(job):
     log(job, f"repos: {counts['updated']} updated, {counts['current']} current, {counts['skip']} skipped")
 
 
-def claude(prompt, settings, extra="", disallowed=()):
+PROBLEMS = {
+    "missing credentials": (
+        r"missing credentials|not (?:logged|signed) in|unauthenticated|unauthorized|authentication (?:failed|required)"
+        r"|invalid api key|(?:missing|expired|invalid) (?:access )?token|credentials (?:missing|not found)"
+        r"|please run /login|needs authentication|no credentials|(?:token|api key) (?:is )?(?:missing|not set)"
+    ),
+    "unavailable tool": (
+        r"command not found|unknown tool|no such tool|unavailable tool|tool .{0,80}?(?:unavailable|not available|not found)"
+        r"|mcp server .{0,80}?failed|orca worktree list failed|executable file not found"
+    ),
+    "incomplete work": r"incomplete work|could not complete|unable to complete|partially completed|did not finish",
+}
+
+
+def problems(text):
+    return [kind for kind, pattern in PROBLEMS.items() if re.search(pattern, text, re.I)]
+
+
+def journal(job, prompt):
+    start = datetime.now(timezone.utc).isoformat()
+
+    def record(event):
+        row = {"start": start, "job": job, "command": prompt.lstrip("/"), "event": event}
+        with (LOG_DIR / "events.jsonl").open("a") as out:
+            out.write(json.dumps(row) + "\n")
+
+    record("started")
+    return record
+
+
+def stream_event(line, record):
+    try:
+        event = json.loads(line)
+    except ValueError:
+        event = None
+    if not isinstance(event, dict):
+        for kind in problems(line):
+            record(kind)
+        return
+    if event.get("type") == "result":
+        result = event.get("result") or ""
+        for kind in problems(str(result) + str(event.get("errors", ""))):
+            record(kind)
+        if event.get("subtype") == "error_max_budget_usd":
+            record("budget exhausted")
+        if event.get("is_error") or event.get("subtype") != "success":
+            return 1, "", "Claude reported an error"
+        if isinstance(result, str) and result.strip():
+            return 0, result.strip(), ""
+        return 1, "", "empty result"
+    message = event.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    for block in content if isinstance(content, list) else []:
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "tool_result" and block.get("is_error"):
+            for kind in problems(str(block.get("content"))) or ["tool error"]:
+                record(kind)
+        elif block.get("type") == "text" and event.get("type") == "assistant":
+            for kind in problems(str(block.get("text"))):
+                record(kind)
+
+
+def read_stream(proc, deadline, record):
+    result = (1, "", "no final result")
+    with selectors.DefaultSelector() as streams:
+        for pipe in (proc.stdout, proc.stderr):
+            streams.register(pipe, selectors.EVENT_READ, b"")
+        while streams.get_map():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not (ready := streams.select(remaining)):
+                raise subprocess.TimeoutExpired("claude", CLAUDE_TIMEOUT_S)
+            for key, _ in ready:
+                chunk = os.read(key.fd, 65536)
+                lines = (key.data + chunk).split(b"\n")
+                if chunk:
+                    streams.modify(key.fileobj, selectors.EVENT_READ, lines.pop())
+                else:
+                    streams.unregister(key.fileobj)
+                for raw in lines:
+                    line = raw.decode(errors="replace")
+                    if key.fileobj is proc.stderr:
+                        for kind in problems(line):
+                            record(kind)
+                    elif line:
+                        result = stream_event(line, record) or result
+    code = proc.wait(timeout=max(0, deadline - time.monotonic()))
+    return (code, "", "Claude exited unsuccessfully") if code else result
+
+
+def stream_claude(cmd, deadline, record, end):
+    try:
+        proc = subprocess.Popen(cmd, cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                stdin=subprocess.DEVNULL, start_new_session=True,
+                                env={**os.environ, "LLMFILES_DEADLINE": str(end)})
+    except OSError:
+        record("unavailable tool")
+        return 1, "", "could not start Claude"
+    with proc:
+        try:
+            return read_stream(proc, deadline, record)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            return 124, "", "Claude timed out"
+
+
+def claude(prompt, settings, *, record, extra="", disallowed=()):
+    deadline = time.monotonic() + CLAUDE_TIMEOUT_S
+    end = time.time() + CLAUDE_TIMEOUT_S
+    utc_end = datetime.fromtimestamp(end, timezone.utc).isoformat()
+    limits = f" Hard deadline {utc_end} ({CLAUDE_TIMEOUT_S} seconds from launch). Finish before it."
+    budget = settings.get("max_budget_usd")
+    if budget is not None:
+        limits += f" Spending cap USD {budget} for the whole run."
+    else:
+        limits += " No routine spending cap configured."
     cmd = ["claude", "-p", prompt, "--permission-mode", "auto", "--permission-prompts", "none",
-           "--append-system-prompt", UNATTENDED + extra, "--output-format", "text"]
+           "--append-system-prompt", UNATTENDED + limits + extra, "--output-format", "stream-json", "--verbose"]
     if settings.get("model"):
         cmd += ["--model", settings["model"]]
-    if settings.get("max_budget_usd") is not None:
-        cmd += ["--max-budget-usd", str(settings["max_budget_usd"])]
+    if budget is not None:
+        cmd += ["--max-budget-usd", str(budget)]
     if disallowed:
         # The deny also reaches the subagents the command spawns.
         cmd += ["--disallowedTools", ",".join(disallowed)]
-    return run(cmd, cwd=REPO, timeout=CLAUDE_TIMEOUT_S)
+    return stream_claude(cmd, deadline, record, end)
 
 
 def run_command(job, prompt, settings, out_file=None, **kwargs):
     # A user slash command expands under -p even with disable-model-invocation: true.
     log(job, f"starting {prompt}")
-    code, out, err = claude(prompt, settings, **kwargs)
+    record = journal(job, prompt)
+    code, out, err = claude(prompt, settings, record=record, **kwargs)
     if out_file and code == 0 and out.strip():
         out_file.write_text(out + "\n")
         log(job, f"wrote {out_file}")
@@ -422,7 +548,35 @@ def run_command(job, prompt, settings, out_file=None, **kwargs):
             print(out, flush=True)
     if err:
         log(job, f"stderr: {err}")
+    record("timeout" if code == 124 else "failed" if code else "completed")
     log(job, f"{prompt} exited {code}")
+    return code
+
+
+def run_cleanup(job, record):
+    log(job, "starting orca-cleanup.py")
+    try:
+        result = subprocess.run([sys.executable, str(REPO / "scripts/orca-cleanup.py")],
+                                cwd=REPO, capture_output=True, text=True, timeout=CLAUDE_TIMEOUT_S)
+        code, out, err = result.returncode, result.stdout, result.stderr
+    except subprocess.TimeoutExpired as error:
+        code, out, err = 124, (error.stdout or b"").decode(errors="replace"), "cleanup timed out"
+    except OSError as error:
+        code, out, err = 1, "", str(error)
+    if out:
+        print(out, flush=True)
+    if err:
+        log(job, f"stderr: {err}")
+    for kind in problems(err):
+        record(kind)
+    try:
+        summary = json.loads(out)
+    except ValueError:
+        summary = None
+    if isinstance(summary, dict) and summary.get("errors"):
+        record("incomplete work")
+    record("timeout" if code == 124 else "failed" if code else "completed")
+    log(job, f"orca-cleanup.py exited {code}")
     return code
 
 
@@ -430,8 +584,9 @@ def run_job(job):
     settings = load_settings()[job]
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     if job == "nightly":
+        record = journal(job, "/orcacleanup")
         update_all(job)
-        return run_command(job, "/orcacleanup", settings)
+        return run_cleanup(job, record)
     if job == "morning":
         draft = LOG_DIR / f"dailyworkrecap-{date.today()}.md"
         return run_command(job, "/dailyworkrecap", settings, out_file=draft,

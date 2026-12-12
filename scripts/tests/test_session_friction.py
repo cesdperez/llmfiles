@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from transcript_fixtures import (NOW, StubRevs, assistant, load_script, slash, subagent, tool_result, tool_use, user,
+from transcript_fixtures import (NOW, StubRevs, assistant, iso, load_script, slash, subagent, tool_result, tool_use, user,
                                  write_jsonl)
 
 friction = load_script("session-friction.py")
@@ -42,6 +42,32 @@ class Extracts(unittest.TestCase):
         sessions = self.analyze(**kw)["sessions"]
         self.assertEqual(len(sessions), 1)
         return sessions[0]
+
+    def test_scheduled_runs_survive_without_transcripts(self):
+        path = self.root / "events.jsonl"
+
+        def event(kind, ago=60, command="dailyworkrecap"):
+            return {"start": iso(ago), "event": kind, "command": command, "job": "morning", "raw": FAKE_TOKEN}
+        write_jsonl(path, [event("started"), event("missing credentials"), event("timeout"),
+                           event("failed", 30), event("started", 90), event("completed", 120),
+                           event("failed", 20, "glabsummary"), event("failed", 30000), event(FAKE_TOKEN)])
+        with path.open("a") as out:
+            out.write('{"partial":')
+        runs = self.analyze(wanted=["dailyworkrecap"], events=path)["scheduled_runs"]
+        self.assertEqual([r["status"] for r in runs], ["timeout", "failed", "unfinished", "completed"])
+        self.assertEqual(runs[0]["problems"], ["missing credentials"])
+        self.assertNotIn(FAKE_TOKEN, json.dumps(runs))
+
+    def test_incomplete_assistant_progress_survives_without_final_message(self):
+        write_jsonl(self.root / PROJECT / "s1.jsonl",
+                    [slash("fullsend", 60), text("m1", 50, "PROBLEM: incomplete work")])
+        self.assertEqual(self.only_session()["problems"], ["incomplete work"])
+
+    def test_specific_errors_precede_exit_code(self):
+        for message, kind in [("Exit code 1: not logged in", "missing credentials"),
+                              ("Exit code 127: command not found", "unavailable tool"),
+                              ("could not complete", "incomplete work")]:
+            self.assertEqual(friction.error_kind("Bash", message, "x"), "Bash: " + kind)
 
     def test_human_messages_after_the_first_skip_system_and_agent_text(self):
         write_jsonl(self.root / PROJECT / "s1.jsonl", [
