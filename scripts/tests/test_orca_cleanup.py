@@ -1,8 +1,6 @@
 import importlib.util
-import os
 import subprocess
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -199,33 +197,6 @@ class TempRoots(unittest.TestCase):
 
     def test_orca_workspace_is_not(self):
         self.assertFalse(oc.under_temp_root(str(Path.home() / "orca/workspaces/repo/feat")))
-
-
-class StaleLock(unittest.TestCase):
-    def test_owner_untouched_for_over_an_hour_is_stale(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            owner = Path(tmp) / "owner"
-            owner.write_text("feat")
-            old = time.time() - 2 * HOUR
-            os.utime(owner, (old, old))
-            self.assertTrue(oc.lock_is_stale(Path(tmp)))
-
-    def test_fresh_owner_is_held(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "owner").write_text("feat")
-            self.assertFalse(oc.lock_is_stale(Path(tmp)))
-
-    def test_fresh_owner_whose_run_process_is_gone_is_stale(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "owner").write_text("feat:999999:1")
-            (Path(tmp) / "pid").write_text("999999")
-            self.assertTrue(oc.lock_is_stale(Path(tmp)))
-
-    def test_fresh_owner_whose_run_process_lives_is_held(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "owner").write_text("feat")
-            (Path(tmp) / "pid").write_text(str(os.getpid()))
-            self.assertFalse(oc.lock_is_stale(Path(tmp)))
 
 
 if __name__ == "__main__":

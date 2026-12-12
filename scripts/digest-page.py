@@ -33,9 +33,10 @@ def twg_issues(keys):
             ["twg", "jira", "workitem", "bulk-get", *keys[i : i + 50],
              "--fields", "summary,parent,status,issuetype", "-o", "json"],
             capture_output=True, text=True, check=True)
-        # twg prints a YAML envelope that points at the full JSON on disk.
-        path = re.search(r'^\s*stdout: "(.+)"$', run.stdout, re.M)[1]
-        for item in json.loads(Path(path).read_text())["data"]["items"]:
+        # twg prints small results inline, and large ones as a YAML envelope pointing at the JSON on disk.
+        envelope = re.search(r'^\s*stdout: "(.+)"$', run.stdout, re.M)
+        body = Path(envelope[1]).read_text() if envelope else run.stdout
+        for item in json.loads(body)["data"]["items"]:
             if item.get("ok"):
                 out[item["data"]["key"]] = item["data"]
     return out

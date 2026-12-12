@@ -137,15 +137,6 @@ If a target is `local`, start the stack from this branch the way `/fullsend` sta
 with its containers labelled. Start it detached (`nohup <command> > <log> 2>&1 &`): a
 background Bash task is stopped at its time limit, and the hunt outlasts it.
 
-The stack and the suites share the machine with other runs, under the machine lock in
-`~/llmfiles/commands/fullsend.md`:
-
-- A stack on fixed ports or one shared database: take the lock before starting it and hold
-  it to stage 7. Refresh it at every stage boundary, every agent report, and every 30
-  minutes of waiting.
-- A repo that gives each worktree its own ports and data: take the lock only around the
-  full suite and the load script, so sibling runs are not held up for hours.
-
 ### 2. Hunt
 
 One `reviewer` agent per hunter in the recon cut. Each hunter brief carries:
@@ -229,8 +220,7 @@ port for any server its tests start (`lsof -nP -iTCP:<port> -sTCP:LISTEN`). Each
 
 Merge each worker branch into the bounty branch. Resolve conflicts here, since you hold
 both sides. After the cycle's last merge, run the repo's type check, lint and full test
-suite once, end-to-end included, under the machine lock: fixes change behaviour that older
-tests assert. Problems the workers noticed go to the next cycle's triage. A trap a hunter
+suite once, end-to-end included: fixes change behaviour that older tests assert. Problems the workers noticed go to the next cycle's triage. A trap a hunter
 or worker hit running the app that the repo's agent docs did not warn about, or a doc
 claim the run proved wrong, is fixed in the file that owns that topic, in its own commit.
 
@@ -269,7 +259,7 @@ Runs on every exit, blocked runs included.
 - Restore shared state to the starting values in the ledger, and every temporary change
   to its original value. If the original value breaks the bar, keep a safe value, prove
   the break with numbers, and put it first in the report.
-- Stop the servers and playwright-cli sessions the run started, and release the lock.
+- Stop the servers and playwright-cli sessions the run started.
 - Delete the ledger and `bugbounty-qa/` once the run ends unblocked. A blocked run keeps
   them, so the next start resumes.
 

@@ -43,7 +43,9 @@ throughout. Only the reporting changes:
 - **No push notification.** The summary sends one aggregate notification for the whole queue.
 - **Compact output.** Skip the full report format; hand back one line for the summary table:
   `posted <n> inline (<top lenses>), would (not) approve` plus, when present, threads waiting
-  on a response. On a follow-up pass: `resolved <n>, <n> still open, <n> new`.
+  on a response. On a follow-up pass: `resolved <n>, <n> still open, <n> new`. Add
+  `tldr: <sentence>`, the TL;DR of the recap table in the output format, for the summary's
+  TL;DR column.
 - **Never approves.** `/glabsummary` passes no `--approve`.
 - Cleanup and guardrails are unchanged.
 
@@ -61,6 +63,10 @@ throughout. Only the reporting changes:
   will duplicate comments.
 
 ## Phase 0: Resolve the target and pick a path
+
+Resolve the target first. If its project is `acme/web/specs`, stop before the
+fetch: post nothing, approve nothing, and report `skipped: web/specs is reviewed by
+reading`. Those MRs are RFCs. No flag overrides this, `--force-full` included.
 
 Run `glab-mr-context.md` end to end: resolve the target, the batched fetch, the worktree,
 `$BASE`, `$OUT/anchors.tsv`, and the marker check with `MARKER=glablensedreview`. The marker
@@ -178,7 +184,7 @@ before looking for anything new.
    order, so the thread records why:
    ```bash
    glab mr note create "$I" -R "$P" --reply <discussion-id> -m "Fixed in <short-sha>. <one clause on what changed.>"
-   glab mr note resolve <discussion-id> "$I" -R "$P"
+   glab mr note resolve "$I" <discussion-id> -R "$P"
    ```
    One sentence. Do not restate the original finding.
 
@@ -210,6 +216,20 @@ before looking for anything new.
 ## Output format
 
 Standalone runs only; dispatched mode returns the compact line instead.
+
+Open with a one-row recap table, so the verdict reads at a glance:
+
+| MR | Author | Risk | Review | Action | TL;DR |
+|---|---|---|---|---|---|
+
+- MR: markdown link on `project!iid`, then a short subject.
+- Risk: 0-10, by the `/glabsummary` risk definition.
+- Review: one clause, e.g. `lensed: posted 3 (security, cross-repo), would not approve`.
+- Action: approve / approve once threads are addressed / changes requested / ping author.
+- TL;DR: one sentence on what the change does for the people who use it, written with the
+  `plainenglish` skill. Not a list of the files it touches.
+
+Then the full report:
 
 ```
 ## glablensedreview - <PROJECT>!<IID>

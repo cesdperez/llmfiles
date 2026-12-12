@@ -49,15 +49,21 @@ OUT=<scratchpad>/mr-$I; WT=$OUT/head; mkdir -p "$OUT"
 glab mr view  "$I" -R "$P" --output json      > "$OUT/mr.json"     2>"$OUT/mr.err"    &
 glab mr diff  "$I" -R "$P"                    > "$OUT/diff.patch"  2>"$OUT/diff.err"  &
 glab mr note list "$I" -R "$P" -F json        > "$OUT/notes.json"  2>"$OUT/notes.err" &
-git -C "$CLONE" fetch origin "refs/merge-requests/$I/head" --no-tags -q \
-  && git -C "$CLONE" worktree add --detach "$WT" FETCH_HEAD -q &
+# Never FETCH_HEAD: parallel runs on one clone share it, so it may hold another MR's head.
+git -C "$CLONE" fetch origin "+refs/merge-requests/$I/head:refs/review/$I" --no-tags -q &
 wait
+HEAD_SHA=$(jq -r .sha "$OUT/mr.json")
+git -C "$CLONE" worktree add --detach "$WT" "$HEAD_SHA" -q
+[ "$(git -C "$WT" rev-parse HEAD)" = "$HEAD_SHA" ] || echo "WORKTREE MISMATCH"
 jq -r '.title, .author.username, .source_branch, .target_branch, .state, .sha, .changes_count, (.labels|join(","))' "$OUT/mr.json"
 ```
 
 Keep from `mr.json`: `title`, `description`, `author.username`, `source_branch`,
 `target_branch`, `state`, `sha`, `diff_refs`, `labels`, `draft`, `changes_count`,
 `web_url`. Call `sha` the `HEAD_SHA`.
+
+If the worktree's `HEAD` is not `HEAD_SHA`, stop and report the mismatch instead of
+reviewing. A wrong checkout fails silently and shows up only as an inverted diff.
 
 When `state` is `merged` or `closed`, the review is moot: report the state in one line, run
 the [cleanup](#cleanup), and end the run. Post nothing and send no notification.
@@ -71,7 +77,6 @@ If `worktree add` fails (locked index, stale worktree, disk), fall back to
 ## Merge base and anchor map
 
 ```bash
-HEAD_SHA=$(jq -r .sha "$OUT/mr.json")
 git -C "$CLONE" fetch origin <target_branch> --no-tags -q
 # FETCH_HEAD is per worktree, so the clone's fetch is invisible from $WT.
 BASE=$(git -C "$CLONE" merge-base "$HEAD_SHA" origin/<target_branch>)
@@ -130,4 +135,5 @@ Always, including on failure or abort:
 ```bash
 git -C "$CLONE" worktree remove --force "$WT"
 git -C "$CLONE" worktree prune
+git -C "$CLONE" update-ref -d "refs/review/$I"
 ```

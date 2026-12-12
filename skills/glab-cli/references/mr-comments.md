@@ -58,20 +58,18 @@ glab mr note reopen  <mr_id> <discussion_id>       # un-resolve
 glab mr note update  <mr_id> <note_id> -m "..."    # edit a note body
 ```
 
-**`resolve`/`reopen` take the MR id FIRST.** Their `--help` USAGE line claims
-`<discussion-id> [<id>|<branch>]`, but that order fails with
-`No open merge request available for "<discussion_id>"`. Their own EXAMPLES show
-the working order, MR id first. Verified on glab 1.109.0. Do not trust the USAGE
-line, and do not assume shape-based disambiguation.
+**Every `note` subcommand takes the MR id FIRST.** The reverse order fails with
+`No open merge request available for "<discussion_id>"`. Glab before 1.135
+printed the reverse order in its USAGE line, so older notes or scripts may
+carry it. With one argument, glab uses the current branch's MR.
 
 `resolve`/`reopen` also accept an integer **note** id in the discussion slot and
 resolve its parent discussion, so a note id returned by `note create` is enough to
 resolve the thread it started. Discussion ids accept an 8+ character prefix.
 
-`update` and `delete` do **not** disambiguate safely either. `glab mr note delete` USAGE
-says `<note-id> [<id>|<branch>]` while its own examples say the opposite, and both
-arguments are numeric. Use the raw API for deletion, and verify with `note list`
-after any update:
+For `update` and `delete`, both arguments are numeric, so a swapped order hits
+another MR's note instead of failing. Use the raw API for deletion, and verify
+with `note list` after any update:
 
 ```bash
 glab api --method DELETE "projects/<url_encoded_path>/merge_requests/<mr_id>/notes/<note_id>"

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Remove what agent runs left behind across the repos Orca knows: merged worktrees,
-merged branches, compose projects and processes of checkouts that are gone, stale
-locks and settled Orca workers. Unattended, so it acts only on positive evidence
+merged branches, compose projects and processes of checkouts that are gone, and
+settled Orca workers. Unattended, so it acts only on positive evidence
 and keeps anything it cannot prove is finished.
 
 Usage: orca-cleanup.py [--dry-run]
@@ -30,11 +30,9 @@ ACTIVE_WINDOW_S = 4 * HOUR
 EMPTY_WORKTREE_IDLE_S = 72 * HOUR
 TEMP_WORKTREE_IDLE_S = 24 * HOUR
 AGENT_BRANCH_AGE_S = 14 * 24 * HOUR
-LOCK_STALE_S = HOUR
 AGENT_BRANCH_PREFIXES = ("worktree-agent-", "worktree-opencode-")
 BUSY_AGENT_STATES = {"working", "blocked", "waiting"}
 NEVER_KILL = {"zsh", "bash", "sh", "fish", "login", "tmux", "screen", "ssh", "vim", "nvim", "less"}
-QA_LOCK = Path.home() / ".cache/fullsend/qa.lock"
 LOG = Path.home() / ".cache/orcacleanup/log.jsonl"
 CONFIG = Path(__file__).resolve().parent.parent / "local" / "orcacleanup.json"
 TEMP_ROOTS = (
@@ -117,23 +115,6 @@ def branch_verdict(facts):
     if facts["name"].startswith(AGENT_BRANCH_PREFIXES) and facts["age_s"] >= AGENT_BRANCH_AGE_S:
         return "delete"
     return None
-
-
-def lock_is_stale(lock):
-    owner = lock / "owner"
-    stamp = owner if owner.exists() else lock
-    return run_process_gone(lock / "pid") or time.time() - stamp.stat().st_mtime > LOCK_STALE_S
-
-
-# Only a qa-lock.sh `run` records its pid. A `take` span has none and relies on its touches.
-def run_process_gone(pid_file):
-    try:
-        os.kill(int(pid_file.read_text()), 0)
-    except ProcessLookupError:
-        return True
-    except (OSError, ValueError):
-        return False
-    return False
 
 
 def run(cmd, cwd=None, timeout=120):
@@ -242,11 +223,6 @@ class Cleanup:
     def keep(self, kind, target, why):
         self.kept.append({"kind": kind, "target": target, "why": why})
 
-    def stale_lock(self):
-        if QA_LOCK.exists() and lock_is_stale(QA_LOCK):
-            self.act("lock", str(QA_LOCK), "its run process is gone or its owner was untouched for over an hour",
-                     cmd=["rm", "-rf", str(QA_LOCK)])
-
     def reclaimable_workers(self, workers):
         for row in workers:
             if row.get("terminalState") == "reclaimable":
@@ -351,7 +327,7 @@ class Cleanup:
         if code != 0:
             self.errors.append({"kind": "docker", "target": "inspect", "error": err})
             return
-        down, lock_held = set(), QA_LOCK.exists() and not lock_is_stale(QA_LOCK)
+        down = set()
         for container in json.loads(out):
             labels = container["Config"].get("Labels") or {}
             name = container["Name"].lstrip("/")
@@ -373,7 +349,7 @@ class Cleanup:
                 down.add(project)
                 self.compose_down(project, unit["working_dir"])
             elif verdict == "repair":
-                self.compose_repair(unit, labels.get("com.docker.compose.service"), name, lock_held)
+                self.compose_repair(unit, labels.get("com.docker.compose.service"), name)
 
     def compose_down(self, project, workdir):
         def down():
@@ -384,14 +360,10 @@ class Cleanup:
             return run(["docker", "volume", "rm", *volumes.split()]) if volumes.split() else (0, "", "")
         self.act("compose", project, f"its checkout {workdir} is gone", cmd=down)
 
-    def compose_repair(self, unit, service, name, lock_held):
+    def compose_repair(self, unit, service, name):
         live_files = [f for f in unit["config_files"] if os.path.exists(f)]
-        why = "serves a removed worktree through a missing override"
-        if lock_held:
-            self.keep("compose", name, f"{why}, but the machine lock is held")
-            return
         files = [arg for f in live_files for arg in ("-f", f)]
-        self.act("repair", name, f"{why}: recreated from its own files",
+        self.act("repair", name, "serves a removed worktree through a missing override: recreated from its own files",
                  cmd=["docker", "compose", "-p", unit["name"], "--project-directory", unit["working_dir"],
                       *files, "up", "-d", "--force-recreate", "--no-deps", service])
 
@@ -458,7 +430,6 @@ def main():
     workers = orca_json("orchestration", "worker-list").get("workers", [])
     repos = [w["path"] for w in orca_worktrees if w["isMainWorktree"] and os.path.isdir(w["path"])]
 
-    cleanup.stale_lock()
     cleanup.reclaimable_workers(workers)
     cleanup.worktrees(orca_worktrees, agents, workers)
     cleanup.processes()

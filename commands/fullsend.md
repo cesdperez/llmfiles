@@ -14,11 +14,10 @@ context helps. Delegate for independent judgment, parallel work or context press
 Give a new owner the relevant decisions, locations, failures and remaining checks.
 
 "Full send" means: ask everything up front in one batch, then work unattended until the
-endpoint is reached or a stage is blocked. Put status notes in the same message as the next
-tool call. Waiting on an agent, a pipeline or the lock is not a stop: the stage ends when
-what it waits on has finished. The waits for the lock and for pipelines happen in this
-session. Treat a called skill's final report as a status note and start the next stage
-in the same message.
+endpoint is reached or a stage is blocked. Put status notes in the same message as the
+next tool call. Waiting on an agent or a pipeline is not a stop: the stage ends when what
+it waits on has finished. The waits for pipelines happen in this session. Treat a called
+skill's final report as a status note and start the next stage in the same message.
 
 ## Arguments
 
@@ -168,45 +167,6 @@ Set only ids that are configured. A blocked stage keeps its status, with the com
 `blocked: <reason>`. Add `--unread` whenever the run stops for the user. Add
 `--gitlab-mr <url>` once the MR exists.
 
-## The machine lock
-
-Every run on this machine shares its CPU and memory. Browser suites running in several
-worktrees at once starve each other, and tests that pass alone then fail. One lock,
-`~/.cache/fullsend/qa.lock`, makes the heavy commands take turns.
-
-- Heavy is: a browser or end-to-end suite, a full test suite or the repo's whole verify
-  script, a repeated run that measures a flaky test, and the local stack of stage 4. Tests
-  scoped to the change need no lock.
-- Take it only through `~/llmfiles/scripts/qa-lock.sh`, and give this section to every
-  agent that runs tests. Hand-rolled `mkdir`/`rm` once let a run whose take failed run its
-  suite anyway and then delete another run's lock.
-- One command: `~/llmfiles/scripts/qa-lock.sh run <branch> -- <command>`. It waits for the
-  lock, keeps it fresh, releases it also on failure, and exits with the command's code. A
-  wait can outlast the Bash timeout, so run it in the background when the lock is held.
-  When `<branch>` already holds the lock, `run` starts at once under that hold and leaves
-  it held.
-- An agent runs heavy commands only under a token this session took for it, so no agent
-  waits for the lock. An agent that needs one mid-task reports the command back.
-- This session takes the lock for an agent: run `~/llmfiles/scripts/qa-lock.sh take
-  <branch>` in the background with a 2-hour timeout, started again when the timeout stops
-  it, and send the agent its brief with the token it prints. The agent runs its heavy
-  commands directly or through `run` with the same branch. It runs
-  `~/llmfiles/scripts/qa-lock.sh touch "$token"` at least every 30 minutes and
-  `~/llmfiles/scripts/qa-lock.sh release "$token"` when its heavy work ends. A `take` for
-  the branch that holds the lock prints its token again, so a lost token is recovered
-  that way.
-- The token is the holder, because release removes the lock only for its own token. So
-  this session also releases it when the agent reports or is stopped. A release of a free
-  lock exits 0. Before releasing for a stopped agent, stop what it started, such as the
-  stage 4 stack.
-- `release` and `touch` exit 1 when another token holds the lock. The token passed was
-  cut or mistyped, or another run took the lock after this one was released. Run
-  `~/llmfiles/scripts/qa-lock.sh status` to see the holder before acting again.
-- A `run` whose process is gone is cleared at once. A span whose owner was not touched
-  for over an hour is from a crashed agent. The script clears both while waiting.
-- Count a flaky test's failures only under the lock. A failure under another run's load
-  says nothing about the test.
-
 ## Stages
 
 ### 0. Intake
@@ -270,9 +230,10 @@ card `--unread` and give one concise instruction.
   so the review covers it. Every other one still goes in the Open line.
 - Commit as you go, granularly, with the commit title format from `glab-cli`.
 - Run only the tests that cover the change. Run a full suite only when the repo's
-  instructions say it is cheap, or when the change is cross-cutting, and under
-  [the machine lock](#the-machine-lock). Without a test suite, the verify stage carries
-  the proof.
+  instructions say it is cheap, or when the change is cross-cutting. Without a test
+  suite, the verify stage carries the proof.
+- Other runs on this machine load its CPU and memory, so a flaky test can fail for that
+  alone. Rerun a failing flaky test on its own before counting the failure.
 - Publish `2/8 implement` before editing. For complex dependencies or handoffs, use
   `.fullsend/plan.md` for steps and checks and `.fullsend/notes.md` for decisions,
   progress and remaining work. Otherwise keep enough in the ledger to resume.
@@ -322,13 +283,12 @@ moves the card to stage 4.
 Prove each criterion directly. Exercise app changes in the running app even when tests
 pass. For tools, run the affected command. For docs, check the instructions against
 the files and behavior they describe. If delegating, provide the criteria, checkout,
-startup instructions and [machine lock](#the-machine-lock) rules.
+startup instructions.
 
-- Hold the machine lock for the shared local stack and stop it before releasing the token.
 - Start the stack from this run's checkouts, so it serves this branch and not another
-  run's code. Run Compose from the checkout and label every `docker run` container
-  `--label llmfiles.worktree=<checkout path>`: `/orcacleanup` finds leftovers of a crashed
-  run by the checkout they name.
+  run's code, and stop it when verify ends. Run Compose from the checkout and label every
+  `docker run` container `--label llmfiles.worktree=<checkout path>`: `/orcacleanup` finds
+  leftovers of a crashed run by the checkout they name.
 - APIs: exercise with curl. UI: call the Skill tool with "playwright-cli", then check at
   desktop (1440x900) and mobile (390x844) sizes. Run it from `$(git rev-parse --git-dir)/fullsend-qa/` of the home repo,
   because it writes logs into its working directory. Use the branch name with `/` replaced
@@ -337,7 +297,7 @@ startup instructions and [machine lock](#the-machine-lock) rules.
   and of the main UI change in `fullsend-qa/`.
 - **Fix round.** After both reports, address each finding at the fix bar and every
   verify Fail. Commit fixes and record outcomes in the ledger.
-- **Rerun.** After fixes, take the lock again for heavy checks. Rerun the tests
+- **Rerun.** After fixes, rerun the tests
   scoped to the changed files, every failed criterion and every criterion a fix might
   affect. A Fail in the rerun blocks the run.
 - Run the [stall check](#2-implement) on any background verify worker.

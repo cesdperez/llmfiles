@@ -59,7 +59,7 @@ that many times over for small changes.
 - **Cap**: run at most 3 workers at once on this machine, counted across every Run.
   `orca orchestration worker-list --terminal-state active --json` without `--run` lists
   them all. Each `/fullsend` starts its own agents and test runs, and more workers than
-  that wait on memory and on the machine lock instead of working.
+  that compete for CPU and memory instead of working.
 - **Hold back** a task that conflicts with most of the others, such as a large refactor:
   make it depend on all of them.
 
