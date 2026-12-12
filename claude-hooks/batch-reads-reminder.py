@@ -116,6 +116,8 @@ def trailing_streak(requests):
 
 
 def run(event):
+    if os.environ.get("LLMFILES_BATCH_READS") == "0":
+        return
     if not event.get("transcript_path") or not event.get("agent_id"):
         return
     transcript = transcript_tail.subagent_transcript(event)

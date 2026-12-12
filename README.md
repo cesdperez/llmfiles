@@ -240,6 +240,15 @@ Keep private inputs and reports out of Git. Record the rule, revisions, case set
 results in the review bench report (`local/review-bench/results.md`) and reference
 that evidence in the tuning ledger's `note`.
 
+For `batch-reads`, have the runner set `LLMFILES_BATCH_READS` to `"1"` when
+`enabled` is true and `"0"` otherwise in the Claude child environment. Use fresh sessions
+with the hook installed and the same subagent tasks in both arms. Check the on transcript
+for a reminder after three separate reads. For each run, isolate its main and subagent
+transcripts under one projects root and use `python3 scripts/claude-usage.py --root <root> --days 1`
+within a day. Return the run's top-level `total_cost` or `null` if incomplete
+or unpriced. Time the entire task through completion in the runner. Compare the harness
+totals for `cost_usd` and `duration_s` alongside completion and lost checks.
+
 ### Local org settings (`local/`)
 
 Employer-specific values stay out of this public repo. `local/` is gitignored, and
@@ -256,8 +265,7 @@ Employer-specific values stay out of this public repo. `local/` is gitignored, a
 - `glab-lens-bindings.md`: org-specific lens bindings for the GitLab review commands.
 - `dailyworkrecap-style.md`: the sample post and team-specific gotchas for `/dailyworkrecap`.
 - `meta-hub-verify.md`: how `/fullsend` runs the hub's shared local stack on a worktree.
-- `routines.json`: the schedule, model and spend cap of each
-  [scheduled routine](#scheduled-routines).
+- `routines.json`: [routine schedules](#scheduled-routines), plus models and spend caps for Claude jobs.
 - `orcacleanup.json`: the Compose projects, paths and branch globs `/orcacleanup` never touches.
 - `tunesetup/ledger.md`: the fields of `local/tunesetup/ledger.jsonl`, the tuning ledger.
   `/tunesetup` and `/whichmodels` read it for why each setup change was made, the metric it
@@ -287,17 +295,20 @@ any finding:
 
 ### Scheduled routines
 
-`scripts/routines.py` runs three launchd jobs on macOS. Each job runs a command with
-`claude -p`, never asks a question, and appends to `~/Library/Logs/llmfiles-routines/<job>.log`.
+`scripts/routines.py` runs three launchd jobs on macOS. Each appends to `~/Library/Logs/llmfiles-routines/<job>.log`.
 
 | Job | When | What it runs |
 |---|---|---|
-| `nightly` | 03:00 daily | Fetches every repo Orca knows and every git repo under `repo_root`, and fast-forwards the default branch, then runs `/orcacleanup`. |
+| `nightly` | 03:00 daily | Fetches every repo Orca knows and every git repo under `repo_root`, and fast-forwards the default branch, then runs `scripts/orca-cleanup.py` directly with Python. |
 | `morning` | 08:30 Mon-Fri | `/dailyworkrecap`, saved as `~/Library/Logs/llmfiles-routines/dailyworkrecap-<date>.md` when the run exits cleanly with output. It posts nothing. |
 | `glabsummary` | 09:00 Mon-Fri, off by default | `/glabsummary`, which posts review comments, so it stays off until switched on. |
 
-Every job runs with `--permission-prompts none`. Two also pass a `--disallowedTools` deny list,
-which binds the subagents a command spawns too:
+Nightly uses the same exclusions and action log as `/orcacleanup`, logs the script's output
+and returns its exit code. Install captures `LLMFILES_ORCACLEANUP_CONFIG` when set.
+
+The two Claude jobs run with `claude -p --permission-prompts none`. Each prompt includes
+the enforced 45-minute deadline and configured spend cap. The `--disallowedTools` lists
+also bind subagents.
 
 - `morning` denies typed `glab`, `twg`, `gh` and `curl` commands, the Slack send, schedule,
   create, update and add tools, the SharePoint copy, create, move, rename, update and upload
@@ -307,6 +318,12 @@ which binds the subagents a command spawns too:
 - `glabsummary` denies `glab mr approve`, `glab mr merge`, `glab mr revoke` and
   `glab api -X DELETE` or `--method DELETE`. The patterns match the start of the command, so a
   note deletion written with the flags in another order is not blocked.
+
+The routines append start, problem and outcome events to `events.jsonl` beside the job
+logs. Claude problems are classified during streaming. The journal stores labels, run
+start, job and command only. `session-friction.py` reads it into `scheduled_runs` even
+when no transcript survives. With a custom transcript root, pass `--events <path>` to
+include a journal. A missing outcome means the run is active or was interrupted.
 
 The nightly update only fast-forwards. It skips a repo, and logs why, when the default branch
 has diverged from origin, is checked out with uncommitted changes or in another worktree, is
@@ -318,7 +335,8 @@ worktrees are skipped, because their main repo covers the default branch.
 The jobs run `~/llmfiles`, so they pick up a change only once it is on that checkout. `install`
 bakes the current `PATH` into the plists, because launchd starts jobs without a shell profile, so
 rerun it after moving a CLI. `~/llmfiles/local/routines.json` overrides the times, models and
-the `--max-budget-usd` cap per job. `LLMFILES_ROUTINES_CONFIG` points at another file, and
+the `--max-budget-usd` cap for Claude jobs. Nightly ignores model and budget settings.
+`LLMFILES_ROUTINES_CONFIG` points at another file, and
 `install` writes it into the plists. A Mac asleep at the scheduled time runs the job when it wakes.
 
 ```bash
@@ -343,6 +361,7 @@ including cache once at 100k for a subagent or 120k for the main session.
 subagent that each make one read or search (Read, Grep, Glob, or a reading shell command
 such as `cat`, `sed -n` or `grep`), it reminds that subagent to send independent reads in
 one message. It reminds again every third such request, and never blocks a call.
+Set `LLMFILES_BATCH_READS=0` to disable it for [paired runs](#comparing-harness-rules).
 
 Both hooks find a subagent's transcript, including one under `subagents/workflows/`, and read
 its tail through `transcript_tail.py`, which they import from their own directory. Their tests

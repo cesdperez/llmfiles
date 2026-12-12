@@ -20,16 +20,16 @@ Propose only. This command edits two files: the price table in `~/llmfiles/scrip
 - `L list --status rejected` gives the proposals I declined, with my reason in `note`. Do not propose one again unless this period brings evidence it did not have.
 - `L list --open` gives the applied entries with no verdict and a week of data since their date. Step 2 measures them.
 
-Read the newest earlier run directory, if there is one: `usage.json`, `stages.json` and `report.md`. The periods can differ in length, so compare rates: per session, per run or per day, never totals.
+Read the newest earlier run directory, if there is one: `usage.json`, `stages.json` and `report.md` where available. The periods can differ in length, so compare rates: per session, per run or per day, never totals.
 
-Read what else changed and was measured in the period:
+Read the period's changes and measurements that bear on the focus. Skip unrelated builder and review benchmarks.
 - `git -C ~/llmfiles log --since=<period start> --stat main`: which files churned. A file changed many times is a candidate for a structural fix rather than another edit.
 - `python3 ~/llmfiles/scripts/builder-evals.py summary` and `python3 ~/llmfiles/scripts/builder-evals.py usage`: the opencode conductor's ledger.
 - `~/llmfiles/local/review-bench/results.md`, when it exists: the review benchmark.
 
 ## 2. Measure
 
-Create the run directory, then run the three scripts in parallel, one Bash call each. A week takes under a minute.
+Create the run directory. Run usage and friction in parallel. Include stages for a general review, a /fullsend focus, or when /fullsend timing bears on the question. Skip missing stage files in comparisons.
 
 ```bash
 python3 ~/llmfiles/scripts/claude-usage.py --days <days> > ~/llmfiles/local/tunesetup/D/usage.json
@@ -41,11 +41,17 @@ If `usage.json` has `unpriced_requests`, load the `claude-api` skill, add each m
 
 `usage.json` holds `headline`, the flat metrics the next run compares, plus cost by model, command, agent type and context size, cache misses by idle gap, compactions, tool mix and result sizes, and main-session idle time while subagents run. `stages.json` holds minutes per `/fullsend` stage. `cost_state_check` compares the script's cost with Claude Code's own on the `sessions` whose totals are complete: a gap over 5% means the prices or the deduplication are off, so say so before using the dollar figures.
 
-Each session in the three outputs carries `setup_rev`, the commit `main` of `~/llmfiles` pointed at when it started. Then settle the open entries from step 1 with `L measure --days 28`. It reads the transcripts once, and per entry compares the sessions whose `setup_rev` holds every sha in its `where` that resolves with the sessions whose `setup_rev` holds none of them. When no sha resolves or `main` never held them all, it splits by the entry's date instead, and the result says `split: date`. With no session before the change in the period, it compares with the entry's `baseline`. Each side's days are the time in the period that `main` spent on a setup of that side, and it scales a period total to `baseline_days` over those days, and writes `measured`, `measured_before`, `moved` and `verdict`. An entry with `hand_counted` goes to the friction worker, which counts it again the way its `note` says; record the count with `L set` as the ledger format describes. A `moved` of `against` leaves the verdict to me.
+Each session in these outputs carries `setup_rev`, the commit `main` of `~/llmfiles` pointed at when it started. Then settle the open entries from step 1 with `L measure --days 28`. It reads the transcripts once, and per entry compares the sessions whose `setup_rev` holds every sha in its `where` that resolves with the sessions whose `setup_rev` holds none of them. When no sha resolves or `main` never held them all, it splits by the entry's date instead, and the result says `split: date`. With no session before the change in the period, it compares with the entry's `baseline`. Each side's days are the time in the period that `main` spent on a setup of that side, and it scales a period total to `baseline_days` over those days, and writes `measured`, `measured_before`, `moved` and `verdict`. An entry with `hand_counted` goes to the friction analysis, which counts it again the way its `note` says; record the count with `L set` as the ledger format describes. A `moved` of `against` leaves the verdict to me.
 
 ## 3. Friction and outside evidence
 
-Spawn five `worker` agents in one message. Each returns problems with a count, a quoted example with session id and date, and what works.
+Select analyses after measuring. Handle a small sample yourself. Split large independent analyses among up to five parallel `worker` agents, one per selected analysis at most. Keep open ledger hand counts even when the report has a narrower focus.
+
+- For one command, read its friction and relevant costs or timing. Skip unrelated commands and setup-wide analyses.
+- For cost or speed, trace the largest relevant costs or delays. Include base context when overhead matters. For quality, start with corrections, missed findings and rework.
+- For a general review, cover each analysis with data. Skip empty groups. Look for outside evidence on the changes under consideration.
+
+Return counts, an example with session id and date when available, and what works.
 
 **Friction.** Give it `friction.json`, the commands in scope, the rejected ledger entries, and the open hand-counted entries to count again.
 - It reads the extracts one command at a time: `jq '.sessions[] | select(.command | startswith("<name>"))'`.
@@ -53,7 +59,7 @@ Spawn five `worker` agents in one message. Each returns problems with a count, a
 - It reads `~/llmfiles/commands/<name>.md` and the files it loads.
 - Problems to look for: human corrections, stalls and interrupts, rework loops, skipped or useless steps, thin briefs, review findings that were noise, bugs the review missed, and repeated tool errors.
 - Each problem has a count as n of m sessions, one quoted example with session id and date, and the `file:line` that causes it.
-- It returns what works too, so the report can name it.
+- Check session `problems` and `scheduled_runs` for missing credentials, unavailable tools and incomplete work. Count affected attempts by command over all recorded attempts, including failed, timed-out and unfinished runs without transcripts. Cite command and start time for these. An unfinished run may still be active. Distinguish recovered errors from missing output and keep attempt counts separate from session counts.
 
 **Outside evidence.** Give it the previous run's date, or the start of the period. It gathers only what was published since then: the Claude Code changelog and docs, benchmarks on code review, orchestration and cost, and practitioner reports. Each claim gets its URL, publish date and a tag: `official docs`, `benchmark`, `vendor claim` or `anecdote`. It reports only claims that bear on a command, agent or setting in this repo.
 
@@ -67,10 +73,12 @@ Spawn five `worker` agents in one message. Each returns problems with a count, a
 - It compares the installed plugins and MCP servers (`enabledPlugins` in settings, `claude mcp list`) with `base_context.plugin_calls` and `base_context.mcp_calls_by_server`, and `tools.calls_by_key` (`Bash: <head>`) with the permission rules and hooks.
 - It compares `autoMode.environment` with the repos the work ran in, `base_context.sessions_by_project`.
 
-**Economics of the costliest command.** Give it `usage.json`, `stages.json` and that command's sessions in `friction.json`.
-- `command_economics` holds cost by role, cost and minutes by change size (lines in git's shortstat), minutes waiting on me against working, and outcomes (MR or PR created, pushed, neither).
+**Economics of the focused command or the costliest relevant one.** Give it `usage.json`, `stages.json` when available and that command's sessions in `friction.json`.
+- Use `commands` for per-command totals and medians. Only use `command_economics` for the command it names. It holds cost by role, cost and minutes by change size (lines in git's shortstat), minutes waiting on me against working, and outcomes (MR or PR created, pushed, neither).
 - Review and verify yield comes from the reviewer and verifier reports in `friction.json`: findings raised, findings kept in `review_tables`, and pushback.
 - It reads what I typed in those sessions for work the command leaves to me, such as admin after the MR.
+
+For the batch-read reminder, use [paired runs](../README.md#comparing-harness-rules). Compare total cost and wall time alongside completion and regressions. Without paired runs, propose a test and leave savings unknown.
 
 Model and effort choices belong to `/whichmodels`. When the numbers suggest one is wrong (an agent type's cost against its work, a model or effort nobody pinned), say to run `/whichmodels` and why. Do not propose the change here.
 

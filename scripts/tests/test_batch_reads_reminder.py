@@ -1,11 +1,15 @@
 import importlib.util
 import io
 import json
+import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from transcript_fixtures import assistant, tool_use, write_jsonl
 
@@ -51,6 +55,36 @@ class BatchReadsReminder(unittest.TestCase):
                              request("m3", tool_use("g", "Grep", pattern="x"))])
         self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "PostToolUse")
         self.assertIn("one message", out["hookSpecificOutput"]["additionalContext"])
+
+    def test_disabled_does_not_consume_the_streak(self):
+        rows = [request(f"m{i}", read(str(i))) for i in range(3)]
+        with mock.patch.dict(os.environ, {"LLMFILES_BATCH_READS": "0"}):
+            self.assertIsNone(self.run_hook(rows))
+            self.assertFalse(hook.MARKER_DIR.exists())
+        with mock.patch.dict(os.environ, {"LLMFILES_BATCH_READS": "1"}):
+            self.assertIsNotNone(self.run_hook(rows))
+
+    def test_paired_runner_switches_the_real_hook(self):
+        rows = [request(f"m{i}", read(str(i))) for i in range(3)]
+        write_jsonl(self.main.parent / "session/subagents/agent-a1.jsonl", rows)
+        cases = self.main.parent / "cases.json"
+        cases.write_text(json.dumps([{"id": "reads", "task": {"transcript_path": str(self.main),
+            "agent_id": "a1", "session_id": "session"}, "checks": ["toggle"], "bugs": []}]))
+        runner = """
+import json, os, subprocess, sys
+req = json.load(sys.stdin)
+env = dict(os.environ, LLMFILES_BATCH_READS=str(int(req["enabled"])), TMPDIR=sys.argv[2])
+output = subprocess.check_output([sys.executable, sys.argv[1]], input=json.dumps(req["task"]), text=True, env=env)
+assert bool(output) == req["enabled"]
+print(json.dumps({"passed": ["toggle"], "found": [], "cost_usd": None}))
+"""
+        harness = HOOK.parents[1] / "scripts/harness-eval.py"
+        report = json.loads(subprocess.check_output([sys.executable, harness, cases, "batch-reads",
+                            "--", sys.executable, "-c", runner, HOOK, self.main.parent]))
+        for side in ("off", "on"):
+            self.assertEqual(report[side]["completed"], 1)
+            self.assertGreater(report[side]["duration_s"], 0)
+            self.assertIsNone(report[side]["cost_usd"])
 
     def test_two_single_reads_add_nothing(self):
         self.assertIsNone(self.run_hook([request("m1", read("a")), request("m2", read("b"))]))

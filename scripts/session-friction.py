@@ -12,7 +12,7 @@ sessions: tool errors by category with counts and an example, and secrets found,
 date and kind, never by value. Secrets are redacted from every extract. `outside_commands` lists the
 interactive sessions that ran no command by first prompt, with their follow-up redirects, and
 `retyped_phrases` the phrases typed in several interactive sessions, commands or not. `--session`
-gives one session's timeline instead.
+gives one session's timeline instead. scheduled_runs includes attempts without a transcript.
 """
 
 import argparse
@@ -23,8 +23,10 @@ import re
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import routines  # noqa: E402
 import transcripts as tr  # noqa: E402
 
 MAX_HUMANS = 40
@@ -93,6 +95,8 @@ def snippets(text, pattern, width=160):
 
 def error_kind(tool, message, cmd):
     head = message[:400]
+    if kinds := routines.problems(head):
+        return f"{tool}: {kinds[0]}"
     if "Exit code" in head:
         return f"{tool}: exit nonzero [{tr.bash_head(cmd)}]"
     for pattern, label in ERROR_KINDS:
@@ -135,6 +139,7 @@ class FileFindings:
         self.secrets = Counter()
         self.errors = []
         self._tools = {}
+        self.problems = set()
 
     def feed(self, d, raw):
         line = raw.decode("utf-8", "replace")
@@ -145,12 +150,15 @@ class FileFindings:
         for b in content if isinstance(content, list) else []:
             if not isinstance(b, dict):
                 continue
+            if b.get("type") == "text" and d.get("type") == "assistant":
+                self.problems.update(routines.problems(b.get("text") or ""))
             if b.get("type") == "tool_use":
                 inp = b.get("input") if isinstance(b.get("input"), dict) else {}
                 self._tools[b.get("id")] = (b.get("name"), tr.redact(inp.get("command", "") or ""))
             elif b.get("type") == "tool_result" and b.get("is_error"):
                 tool, cmd = self._tools.get(b.get("tool_use_id"), ("?", ""))
                 message = tr.redact(tr.tool_result_text(b))
+                self.problems.update(routines.problems(message))
                 self.errors.append((error_kind(tool, message, cmd), error_message_key(message), cmd, message))
 
 
@@ -311,6 +319,7 @@ def session_row(path, root, cutoff, known, clip_n, revs):
     row = {"session": session, "project": tr.project_label(project), "date": date_of(main.first_ts),
            "commands": main.head.commands, "command": main.head.command(),
            "setup_rev": revs.at(main.head.start), **main.result(), "tool_errors": len(errors), "agents": agents}
+    row["problems"] = sorted(set().union(*(f.problems for f in findings)))
     return row, errors, secrets, main.head.start, typing
 
 
@@ -330,8 +339,37 @@ def collect(root, days, wanted=None, clip_n=300, now=None, known=None, revs=None
     return {"days": days, "wanted": wanted, "rows": rows}
 
 
-def analyze(root, days, wanted=None, clip_n=300, now=None, known=None, revs=None):
-    return report(collect(root, days, wanted, clip_n, now, known, revs))
+def scheduled_runs(path, cutoff, wanted):
+    if not path or not path.is_file():
+        return []
+    runs = {}
+    for row in tr.records(path):
+        if not isinstance(row, dict):
+            continue
+        command, start, event = row.get("command"), row.get("start"), row.get("event")
+        if command not in ("dailyworkrecap", "glabsummary", "orcacleanup") or (wanted and command not in wanted):
+            continue
+        ts = tr.parse_ts(start) if isinstance(start, str) else None
+        if ts is None or ts < cutoff or not isinstance(event, str):
+            continue
+        statuses = ("completed", "failed", "timeout")
+        if event not in (*statuses, "started", "tool error", "budget exhausted", *routines.PROBLEMS):
+            continue
+        run = runs.setdefault((command, ts), {
+            "command": command, "start": datetime.fromtimestamp(ts, timezone.utc).isoformat(),
+            "status": "unfinished", "problems": [],
+        })
+        if event in statuses:
+            run["status"] = event
+        elif event != "started" and event not in run["problems"]:
+            run["problems"].append(event)
+    return list(runs.values())
+
+
+def analyze(root, days, wanted=None, clip_n=300, now=None, known=None, revs=None, events=None):
+    out = report(collect(root, days, wanted, clip_n, now, known, revs))
+    out["scheduled_runs"] = scheduled_runs(events, tr.cutoff_for(days, now), wanted)
+    return out
 
 
 def report(scanned, keep=None):
@@ -443,9 +481,12 @@ def main():
     ap.add_argument("--root", default=tr.DEFAULT_ROOT)
     ap.add_argument("--command", action="append", help="limit to sessions whose first command is this")
     ap.add_argument("--clip", type=int, default=300, help="characters kept per message, brief or report")
+    ap.add_argument("--events", type=Path, help="routine events.jsonl (defaults to launchd logs with the default root)")
     ap.add_argument("--session", help="print one session's timeline instead")
     a = ap.parse_args()
-    out = timeline(a.root, a.session, a.clip) if a.session else analyze(a.root, a.days, a.command, a.clip)
+    if not a.events and a.root == tr.DEFAULT_ROOT:
+        a.events = routines.LOG_DIR / "events.jsonl"
+    out = timeline(a.root, a.session, a.clip) if a.session else analyze(a.root, a.days, a.command, a.clip, events=a.events)
     json.dump(out, sys.stdout, indent=1)
     print()
 
