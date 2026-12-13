@@ -20,7 +20,7 @@ cd "$wt" || {
   exit 1
 }
 
-timeout 900 claude -p --model haiku --effort high --no-session-persistence \
+timeout --foreground 900 claude -p --model haiku --effort high --no-session-persistence \
   --restricted --strict-mcp-config --tools 'Agent,Skill,Read,Bash' \
   --permission-mode dontAsk \
   --output-format json -- "/code-review high ${base}..${head}" \
