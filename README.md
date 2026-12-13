@@ -151,7 +151,11 @@ is needed.
   assignee, the GitLab MRs merged to main that name each key, and the tickets whose Jira state
   disagrees with that. It reads JSON from stdout only, because `twg` and `glab` write warnings
   to stderr. Its tests are in `scripts/tests/`.
-- `native-code-review.sh`, used by `/glablitereview`, runs Claude Code's `/code-review` on Haiku
+- `glablite.py` is the only command a `/glablitereview` session may run. `prepare` builds the
+  review directory and the prompt before Claude starts; the agent then calls fixed verbs
+  (`diff`, `sweep`, `post-note`, ...) under a `Bash(glablite.py <dir>:*)` rule, and the write
+  verbs refuse a dry run. Its tests are in `scripts/tests/`.
+- `native-code-review.sh`, used by `glablite.py`, runs Claude Code's `/code-review` on Haiku
   over a commit range in an MR worktree, read-only, and writes its report and cost next to it.
 - `mr-review.py` refreshes MR metadata and discussions and manages isolated review
   checkouts, handoffs and clean results. See [MR setup](shared/glab-mr-context.md).
@@ -400,7 +404,7 @@ Current protocols:
 - `review-lenses.md`, the lens catalog and risk-based review protocol, used by `/glablensedreview`, `/glablitereview`, `/locallensedreview`.
 - `digest-message.md`, the draft format, wording, print and publish steps shared by `/teamdigest` and `/repodigest`.
 - `digest-page.html`, the Artifact page template `scripts/digest-page.py` fills for `/teamdigest` and `/repodigest`.
-- `glab-mr-context.md`, GitLab MR setup (batched fetch, read-only MR-head worktree, diff anchor map, prior-pass marker check) plus the org-specific lens bindings from `local/`, used by `/glablensedreview`, `/glablitereview` and the per-MR agents of `/glabsummary`.
+- `glab-mr-context.md`, GitLab MR setup (batched fetch, read-only MR-head worktree, diff anchor map, prior-pass marker check) plus the org-specific lens bindings from `local/`, used by `/glablensedreview` and the per-MR agents of `/glabsummary`. `/glablitereview` gets the same setup from `scripts/glablite.py`.
 
 ## Installation
 

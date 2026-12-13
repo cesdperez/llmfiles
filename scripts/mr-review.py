@@ -106,7 +106,7 @@ def review_key(out, stamp, mr, config):
     require(isinstance(notes, list), "Missing discussions")
     policy = ["commands/glabsummary.md", "commands/glablensedreview.md", "commands/glablitereview.md",
               "agents/reviewer-haiku.md", "shared/review-lenses.md",
-              "shared/glab-mr-context.md", "scripts/mr-review.py", "scripts/glab_read.py", "local/glab-lens-bindings.md"]
+              "shared/glab-mr-context.md", "scripts/mr-review.py", "scripts/glab_read.py", "scripts/glablite.py", "local/glab-lens-bindings.md"]
     rules = [(ROOT / name).read_text() if (ROOT / name).exists() else None for name in policy]
     fields = ("title", "description", "source_branch", "labels", "draft", "diff_refs")
     return digest([stamp, config, rules, notes, {k: mr.get(k) for k in fields}])
