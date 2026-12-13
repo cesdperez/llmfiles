@@ -1,5 +1,5 @@
 ---
-description: 'Cost-bounded review of one GitLab MR: Haiku lenses read the code, this session triages and verifies, then posts inline comments for findings scoring 7+ and returns a short recap. Never approves. The cheap counterpart of /glablensedreview, run from Devpanel per MR or in bulk.'
+description: 'Cost-bounded review of one GitLab MR: Haiku lenses read the code, this session triages and verifies, then posts inline comments for findings scoring 7+ and returns a short recap. Never approves. The cheap counterpart of /glablensedreview, run from Chajá per MR or in bulk.'
 argument-hint: <mr-url> [--dry-run] [--force-full] [--threshold N]
 allowed-tools: Agent, Read, Grep, Glob, Bash
 ---
