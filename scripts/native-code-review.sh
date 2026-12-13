@@ -3,6 +3,9 @@
 # Runs Claude Code's built-in /code-review on Haiku over base..head, read-only, and writes
 # <out>/code-review.txt (the report), <out>/code-review.json (the CLI result with its cost)
 # and <out>/code-review.done when it finishes, whether it succeeded or not.
+# The diff is untrusted, so Bash gets no allow rule: only the read-only commands Claude Code
+# approves on its own run, inside the worktree. A prefix rule such as Bash(git diff:*) would
+# also allow `git diff --output=<any file>`.
 set -uo pipefail
 
 wt=$1 base=$2 head=$3 out=$4
@@ -11,8 +14,6 @@ wt=$1 base=$2 head=$3 out=$4
 unset CLAUDECODE CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_SESSION_ID CLAUDE_CODE_CHILD_SESSION
 export CLAUDE_CODE_SUBAGENT_MODEL=haiku
 
-tools='Agent,Skill,Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(git rev-parse:*),Bash(git ls-files:*),Bash(git status:*)'
-
 cd "$wt" || {
   echo "worktree missing: $wt" >"$out/code-review.txt"
   touch "$out/code-review.done"
@@ -20,9 +21,8 @@ cd "$wt" || {
 }
 
 timeout 900 claude -p --model haiku --effort high --no-session-persistence \
-  --setting-sources '' \
-  --permission-mode dontAsk --allowedTools "$tools" \
-  --disallowedTools 'Write,Edit,NotebookEdit,WebFetch,WebSearch' \
+  --restricted --strict-mcp-config --tools 'Agent,Skill,Read,Bash' \
+  --permission-mode dontAsk \
   --output-format json -- "/code-review high ${base}..${head}" \
   >"$out/code-review.json" 2>"$out/code-review.err"
 status=$?
