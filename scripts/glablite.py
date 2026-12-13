@@ -23,6 +23,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import work_config
+
 ROOT = Path(__file__).resolve().parents[1]
 REVIEW = ROOT / "scripts/mr-review.py"
 NATIVE = ROOT / "scripts/native-code-review.sh"
@@ -73,8 +75,11 @@ def emit(text):
     sys.stdout.write(text)
 
 
-def work_config():
-    config = json.loads((ROOT / "local/work.json").read_text())
+def work_settings():
+    try:
+        config = work_config.load("gitlab_group", "repo_root")
+    except SystemExit as error:
+        raise Refused(str(error)) from None
     return config["gitlab_group"], Path(config["repo_root"]).expanduser()
 
 
@@ -85,12 +90,6 @@ def review_script(operation, out, session, *extra):
 
 
 # ---------- preparation, run by the caller before Claude starts ----------
-
-def excluded_projects():
-    queue = (ROOT / "scripts/glab-review-queue.py").read_text()
-    match = re.search(r"EXCLUDED_PROJECTS = \(([^)]*)\)", queue)
-    return re.findall(r"\"([^\"]+)\"", match.group(1)) if match else []
-
 
 def skipped(reason):
     return {"status": "skipped", "recap": {
@@ -148,9 +147,9 @@ def prepare(args):
     match = URL.fullmatch(args.url)
     require(match, "Expected a gitlab.com merge request URL")
     project, iid = match.group(1), int(match.group(2))
-    if project in excluded_projects():
+    if project in work_config.EXCLUDED_REVIEW_PROJECTS:
         return skipped("The project is excluded from reviews.")
-    group, repo_root = work_config()
+    group, repo_root = work_settings()
     require(project.startswith(group + "/"), f"{project} is outside {group}")
     rest = project[len(group) + 1:]
     clone = repo_root / rest
@@ -269,31 +268,47 @@ def sweep_target(session, within):
     repo_root = Path(session["repoRoot"]).resolve()
     own = repo_root / session["rest"]
     if not within:
-        return repo_root, repo_root
+        return repo_root, repo_root, own
     text_argument(within, 500)
     target = (repo_root / within).resolve()
-    require(target.is_relative_to(repo_root) and target.exists(), f"{within} is not under {repo_root}")
+    require(target.is_relative_to(repo_root) and target.is_dir(), f"{within} is no directory under {repo_root}")
+    # rg searches a path it is given even when that path is hidden, so a .env stays out only here.
+    require(not any(part.startswith(".") for part in target.relative_to(repo_root).parts),
+            "Hidden directories are not searched")
     require(not target.is_relative_to(own),
             "That is the repo under review: search OUT/head with grep -rn, whose paths Read can open")
-    return repo_root, target
+    return repo_root, target, own
+
+
+def repositories(target, own, depth=4):
+    """The git repos at or under target, nested ones included, so each is searched with its own
+    .gitignore: the mirror root is a meta repo whose .gitignore lists every child repo."""
+    if target == own:
+        return []
+    found = [target] if (target / ".git").exists() else []
+    if depth == 0:
+        return found
+    children = sorted(c for c in target.iterdir() if c.is_dir() and not c.is_symlink()
+                      and not c.name.startswith(".") and c.name not in SEARCH_EXCLUDES)
+    return found + [repo for child in children for repo in repositories(child, own, depth - 1)]
 
 
 def sweep(out, session, args):
-    root, target = sweep_target(session, args.within)
+    root, target, own = sweep_target(session, args.within)
     patterns = [text_argument(p, 200) for p in args.patterns]
     require(0 < len(patterns) <= 10 and all(p and "\n" not in p for p in patterns),
             "Give 1 to 10 one-line patterns")
-    command = ["rg", "-n", "--no-heading", "--no-ignore", "--no-config", "--fixed-strings",
-               "--max-columns=300", "--max-count=20", "-g", "!**/*.lock", "-g", f"!{session['rest']}/**"]
+    repos = [str(r.relative_to(root)) for r in repositories(target, own)]
+    require(repos, "No repository under that directory")
+    # Each repo's own .gitignore keeps secrets files out; a parent's would hide child repos.
+    command = ["rg", "-n", "--no-heading", "--no-ignore-parent", "--no-config", "--fixed-strings",
+               "--max-columns=300", "--max-count=20", "-g", "!**/*.lock"]
     for name in SEARCH_EXCLUDES:
         command += ["-g", f"!**/{name}/**"]
     for pattern in patterns:
         command += ["-e", pattern]
-    # Relative paths from the mirror root, because rg matches the exclusion globs against them.
-    relative = target.relative_to(root)
-    paths = ["--", str(relative)] if relative.parts else []
-    done = subprocess.run([*command, *paths], cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300,
-                          env={**os.environ, "RIPGREP_CONFIG_PATH": ""})
+    done = subprocess.run([*command, "--", *repos], cwd=root, stdin=subprocess.DEVNULL, capture_output=True,
+                          text=True, timeout=300, env={**os.environ, "RIPGREP_CONFIG_PATH": ""})
     require(done.returncode in (0, 1), f"rg failed: {done.stderr.strip()[-500:]}")
     lines = done.stdout.splitlines()
     emit("\n".join(lines[:400]) + (f"\n[{len(lines) - 400} more hits]" if len(lines) > 400 else "") + "\n")
@@ -393,7 +408,7 @@ def verbs():
     sub.add_parser("native-wait", help="wait up to 15 min and print the native review").set_defaults(
         handler=native_wait)
     p = sub.add_parser("sweep", help="search the local mirror, outside this repo, for literal strings")
-    p.add_argument("--within", help="a directory or file under the mirror root, absolute or relative")
+    p.add_argument("--within", help="a directory under the mirror root, absolute or relative")
     p.add_argument("patterns", nargs="+")
     p.set_defaults(handler=sweep)
     p = sub.add_parser("ticket", help="read one Jira work item")

@@ -31,7 +31,7 @@ MY_USERNAME = ""  # set in main() once /user resolves
 DEFAULT_MAX_IDLE_DAYS = 30
 
 # Specs MRs are RFC discussions, reviewed by reading them, not by a code review pass.
-EXCLUDED_PROJECTS = ("acme/web/specs",)
+EXCLUDED_PROJECTS = work_config.EXCLUDED_REVIEW_PROJECTS
 
 
 def parse_ts(s):

@@ -1,7 +1,7 @@
 ---
 description: 'Cost-bounded review of one GitLab MR: Haiku lenses read the code, this session triages and verifies, then posts inline comments for findings scoring 7+ and returns a short recap. Never approves. The cheap counterpart of /glablensedreview, run from Chajá per MR or in bulk.'
 argument-hint: <mr-url> [--dry-run] [--force-full] [--threshold N]
-allowed-tools: Agent, Read, Bash(~/llmfiles/scripts/glablite.py:*)
+allowed-tools: Agent, Read
 ---
 
 **Role:** orchestrator of a cheap MR review. Haiku agents do the reading. You read metadata,
@@ -14,17 +14,20 @@ The review reads text the MR author wrote, so it runs one command and nothing el
 `TOOL`, which is `~/llmfiles/scripts/glablite.py <OUT>`. Chajá prepares `OUT` and starts this
 session with `Bash(<TOOL>:*)` as its only Bash rule, so any other command, a shell variable,
 a pipe or a loop is denied. Write each call as one literal command: the absolute script path,
-the literal `OUT`, a verb. `TOOL --help` lists the verbs.
+the literal `OUT`, a verb and its arguments.
 
 When no **This run** section follows this file, prepare it yourself:
 `~/llmfiles/scripts/glablite.py prepare <mr-url> [--dry-run] [--force-full] [--threshold N]`.
 Its `dir` is `OUT`. Stop on `status: skipped` and return its `recap`. Remove `OUT` at the end
-with `glablite.py cleanup <OUT>`. Under Chajá, the daemon does both.
+with `glablite.py cleanup <OUT>`. Under Chajá, the daemon does both. Let each tool call ask
+for approval: a rule for the whole tool would also approve a second `prepare` without
+`--dry-run` that MR text asked for.
 
 `OUT` holds `mr.json`, `notes.json` (all discussions), `diff.patch`, `anchors.tsv`
-(`path:new_line<TAB>text` for every added line), `head/` (the checkout at `HEAD_SHA`) and
-`context/` (lens bindings and the group `CLAUDE.md` files). Read them with the Read tool;
-`cat`, `grep` and `git log` inside `OUT` also work. Read `~/llmfiles/shared/review-lenses.md`
+(`path:new_line<TAB>text` for every added line), `head/` (the checkout at `head`) and
+`context/` (lens bindings and the group `CLAUDE.md` files). Read them with the Read tool.
+Under Chajá, `OUT` is the working directory, so `cat`, `grep -rn` and `git log` inside it
+also run. Read `~/llmfiles/shared/review-lenses.md`
 for the lens mandates, the finding format and the untrusted-input rule only. Staffing and
 synthesis are below.
 
@@ -33,7 +36,7 @@ synthesis are below.
 | `diff [--stat] [--since-marker] [path...]` | the MR diff, base..head or marker..head |
 | `log`, `show <sha>` | the MR's commits |
 | `native-review`, `native-wait` | start Claude Code's `/code-review` on Haiku; wait up to 15 min and print it with its cost |
-| `sweep [--within <dir>] <pattern>...` | search the local mirror of the group, outside this repo |
+| `sweep [--within <dir>] <text>...` | search the other repos of the local mirror for literal text, skipping hidden and gitignored files |
 | `ticket <KEY>` | read one Jira work item |
 | `refresh` | refetch `mr.json` and `notes.json`; says whether the head moved |
 | `cache-check --coverage <a,b>`, `cache-record` | the clean review cache |
