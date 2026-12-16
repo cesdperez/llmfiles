@@ -5,6 +5,7 @@ For CLI upgrades, including "upgrade all my CLIs", read
 
 ## Shell
 - Read a directory whose path holds `$`, a glob character or `$(...)` by passing its full single-quoted path to the command, or with the Read tool, `git -C '<dir>'` or `grep -r <pattern> '<dir>'`. Never `cd` into it: the harness cannot resolve that directory, so the `Read(./secrets/**)` deny rule blocks every later relative read, quoted or not.
+- Never print a file that holds credentials, even redacted: a multi-line value slips past a line-based filter. Check a login with the tool's own status or read-only command, and check the file with `ls -l`.
 
 ## Code Style
 - Follow the surrounding project's comment style and documentation requirements. Use these defaults where the project leaves a choice.
