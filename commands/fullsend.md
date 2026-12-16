@@ -221,8 +221,9 @@ startup instructions.
   desktop (1440x900) and mobile (390x844) sizes. Run it from `$(git rev-parse --git-dir)/fullsend-qa/` of the home repo,
   because it writes logs into its working directory. Use the branch name with `/` replaced
   by `-` as the session name: playwright-cli treats `/` as a path.
-- Report Pass or Fail per criterion with one line of evidence. Save screenshots of failures
-  and of the main UI change in `fullsend-qa/`.
+- Report Pass or Fail per criterion with one line of evidence. Save
+  screenshots in `fullsend-qa/`: failures, and each visible UI change before and after at
+  both sizes, for the MR description.
 - **Fix round.** After both reports, address each finding at the fix bar and every
   verify Fail. Commit fixes and record outcomes in the ledger.
 - **Rerun.** After fixes, rerun the tests

@@ -34,6 +34,13 @@ GitLab-specific additions on top of it.
   connotations you did not choose, and the reader has to translate it back.
 - Descriptions: what changed, then why. Bullets over paragraphs. Link the ticket, do not
   retell it. No Testing section unless there is something non-obvious to run.
+- A change people can see in a UI gets screenshots in the description, because reviewers
+  should not have to run the branch to see it. Use a table with desktop and mobile rows
+  and before and after columns. Use made-up data, hide dev toolbars, and look at each
+  image before uploading. Take them if the run has none. If you cannot, say why in the
+  description. Upload with
+  `glab api -X POST projects/:id/uploads --form "file=@<path>" | jq -r .markdown`
+  and add `{width=420}` (desktop) or `{width=220}` (mobile) after the image.
 - No filler adjectives (comprehensive, robust, seamless), no hedge stacks (might
   possibly), no emoji, no em dashes.
 - Say it once. If the diff shows it, do not narrate it.
