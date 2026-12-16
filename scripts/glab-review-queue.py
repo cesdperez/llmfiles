@@ -21,7 +21,8 @@ from datetime import datetime, timedelta, timezone
 import work_config
 from glab_read import pages
 
-REPO_ROOT = os.path.expanduser(work_config.load("repo_root")["repo_root"])
+WORK = work_config.load("repo_root")
+REPO_ROOT = os.path.expanduser(WORK["repo_root"])
 BOT_HINTS = ("sonar", "gitlab-bot", "dependabot", "renovate", "[bot]")
 MAX_NOTE_CHARS = 600
 MY_USERNAME = ""  # set in main() once /user resolves
@@ -30,8 +31,8 @@ MY_USERNAME = ""  # set in main() once /user resolves
 # ago but discussed today is still live work, while a quiet one is dead weight.
 DEFAULT_MAX_IDLE_DAYS = 30
 
-# Specs MRs are RFC discussions, reviewed by reading them, not by a code review pass.
-EXCLUDED_PROJECTS = work_config.EXCLUDED_REVIEW_PROJECTS
+# For projects whose MRs are RFC discussions, reviewed by reading them, not by a code review pass.
+EXCLUDED_PROJECTS = WORK.get("excluded_review_projects", [])
 
 
 def parse_ts(s):

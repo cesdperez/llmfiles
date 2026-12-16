@@ -65,9 +65,10 @@ The summary owns its cleanup.
 
 ## Phase 0: Resolve the target and pick a path
 
-Resolve the target first. If its project is `acme/web/specs`, stop before the
-fetch: post nothing, approve nothing, and report `skipped: web/specs is reviewed by
-reading`. Those MRs are RFCs. No flag overrides this, `--force-full` included.
+Resolve the target first. If `excluded_review_projects` in `~/llmfiles/local/work.json`
+lists its project, stop before the fetch: post nothing, approve nothing, and report
+`skipped: <project> is reviewed by reading`. Those MRs are RFCs. No flag overrides this,
+`--force-full` included.
 
 Run `glab-mr-context.md` end to end: resolve the target, the batched fetch, the worktree,
 `$BASE`, `$OUT/anchors.tsv`, and the marker check with `MARKER=glablensedreview`. The marker

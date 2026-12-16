@@ -23,7 +23,7 @@ Deliberately out of scope:
 - **Merge conflicts.** GitLab blocks the merge regardless, so assume the author will rebase. Do not report `has_conflicts` or `need_rebase` and never downgrade quality for it.
 - **Stale MRs**, measured on `updated_at`, not `created_at`. An MR opened months ago but discussed this week is live work and stays in the report; one nobody has touched in a month is dead weight and drops out. Do not substitute creation date for this.
 - MRs I authored.
-- `web/specs` MRs. They are RFCs I review by reading, so the script drops them (`EXCLUDED_PROJECTS`).
+- MRs in `excluded_review_projects` from `~/llmfiles/local/work.json`. They are RFCs I review by reading, so the script drops them.
 
 ## Step 1: Build the queue
 

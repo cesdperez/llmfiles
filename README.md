@@ -277,6 +277,7 @@ Employer-specific values stay out of this public repo. `local/` is gitignored, a
   reads team repos and members from. `review_bot` names the bot `/fullsend` requests on its
   MRs, and its `trigger_comment`: without one, `/fullsend` skips the bot.
   `default_endpoints` sets a repo's default `/fullsend` endpoint by its URL path.
+  `excluded_review_projects` lists GitLab projects the review commands skip.
   The scripts load it through `scripts/work_config.py`, and `LLMFILES_WORK_CONFIG` overrides
   its path. Commands read it directly.
 - `glab-lens-bindings.md`: org-specific lens bindings for the GitLab review commands.

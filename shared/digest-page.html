@@ -205,7 +205,6 @@ footer { color: var(--faint); font-size: 13px }
 
 <script>
 const D = /*DATA*/null;
-const GL = "https://gitlab.com/acme/", JIRA = "https://acme.atlassian.net/browse/";
 
 const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const help = (tip, focus = true) => `<span class="help"${focus ? ' tabindex="0"' : ""} role="note" aria-label="${esc(tip)}" data-tip="${esc(tip)}">(?)</span>`;
@@ -213,7 +212,7 @@ const PROD_TIP = "The MR is in the last successful deploy to the repo's prod env
 const NOPROD_TIP = "Tooling, charts, packages and the local stack have no prod environment, so their MRs never count as in prod or not in prod.";
 const HOUSE_TIP = "The MR title starts with chore, ci, docs, test, build, refactor or style. It goes by the title alone, so a fix(deps) bump gets its own line and a chore(deps) bump does not.";
 const slug = s => "r-" + s.replace(/[^a-z0-9]+/gi, "-");
-const short = s => s.replace(/^web\/devops\/stack\//, "stack/");
+const short = s => s.split("/").length > 3 ? s.split("/").slice(-2).join("/") : s;
 const fmt = (s, q) => {
   let h = esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
   if (q) h = h.replace(new RegExp("(" + q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")(?![^<]*>)", "gi"), "<mark>$1</mark>");
@@ -230,11 +229,11 @@ const store = {
 function epicCard(e) {
   const planned = e.key !== "unplanned";
   const st = e.status ? `<span class="status ${/done|closed/i.test(e.status) ? "done" : /block/i.test(e.status) ? "blocked" : ""}">${esc(e.status)}</span>` : "";
-  const sub = planned ? `<div class="ehead"><a href="${JIRA + e.key}" target="_blank" rel="noopener">${e.key}</a>${st}</div>`
+  const sub = planned ? `<div class="ehead"><a href="${D.jira + e.key}" target="_blank" rel="noopener">${e.key}</a>${st}</div>`
                       : `<div class="ehead"><span class="eyebrow">No epic, or no ticket</span></div>`;
   const none = e.mrs - e.prod - e.waiting;
   const stats = `<div class="estats num"><span><b>${e.mrs}</b> MR${e.mrs > 1 ? "s" : ""}</span>${e.prod ? `<span>${e.prod} in prod</span>` : ""}${e.waiting ? `<span style="color:var(--wait)">${e.waiting} not in prod</span>` : ""}${bar(e.prod, e.waiting, none, e.mrs)}</div>`;
-  const tickets = e.tickets.length ? `<details><summary>${e.tickets.length} ticket${e.tickets.length > 1 ? "s" : ""}${planned ? "" : " without an epic"}</summary><ul>${e.tickets.map(t => `<li><a class="mrlink" href="${JIRA + t.k}" target="_blank" rel="noopener">${t.k}</a><span>${esc(t.summary)}</span>${t.status ? `<span class="status ${/done|closed/i.test(t.status) ? "done" : /block/i.test(t.status) ? "blocked" : ""}">${esc(t.status)}</span>` : ""}</li>`).join("")}</ul></details>` : "";
+  const tickets = e.tickets.length ? `<details><summary>${e.tickets.length} ticket${e.tickets.length > 1 ? "s" : ""}${planned ? "" : " without an epic"}</summary><ul>${e.tickets.map(t => `<li><a class="mrlink" href="${D.jira + t.k}" target="_blank" rel="noopener">${t.k}</a><span>${esc(t.summary)}</span>${t.status ? `<span class="status ${/done|closed/i.test(t.status) ? "done" : /block/i.test(t.status) ? "blocked" : ""}">${esc(t.status)}</span>` : ""}</li>`).join("")}</ul></details>` : "";
   const repos = e.repos.slice(0, 6).map(r => `<button class="chip" data-jump="${r}">${short(r)}</button>`).join("") + (e.repos.length > 6 ? `<span class="chip" style="cursor:default">+${e.repos.length - 6} more</span>` : "");
   return `<article class="theme">${sub}<h3>${esc(e.summary)}</h3>${e.d ? `<p>${fmt(e.d)}</p>` : ""}${stats}${tickets}<div class="chips">${repos}</div>
     <button class="btn show" data-epic="${e.key}">Show ${e.lines} change${e.lines > 1 ? "s" : ""}</button></article>`;

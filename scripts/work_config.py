@@ -12,9 +12,6 @@ from pathlib import Path
 
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "local" / "work.json"
 
-# GitLab projects the review queue and /glablitereview leave alone.
-EXCLUDED_REVIEW_PROJECTS = ("acme/web/specs",)
-
 
 def load(*required):
     path = Path(os.environ.get("LLMFILES_WORK_CONFIG", DEFAULT_PATH)).expanduser()

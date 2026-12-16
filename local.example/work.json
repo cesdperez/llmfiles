@@ -16,5 +16,6 @@
   "platform_directory": "~/projects/acme/meta/platform-directory.yaml",
   "team_id": "team-core",
   "review_bot": { "username": "acme-review-bot", "trigger_comment": "@acme-review-bot review", "busy_marker": "acme-review-bot: running" },
+  "excluded_review_projects": ["acme/web/specs"],
   "default_endpoints": { "acme/web/storefront": "main" }
 }

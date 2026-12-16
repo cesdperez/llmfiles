@@ -171,7 +171,9 @@ def build(message, notes, no_prod_check=False):
     prod = sum(r["inProd"] or 0 for r in repos)
     waiting = sum(r["waiting"] for r in repos)
     epics, unplanned = group_epics(repos, notes)
+    tickets = [t for r in repos for i in r["items"] for t in i["tickets"]]
     return {
+        "jira": tickets[0]["u"].removesuffix(tickets[0]["k"]) if tickets else "",
         "epics": epics, "unplanned": unplanned,
         "mode": mode, "team": team, "range": period, "repos": repos, "areas": areas,
         "total": total, "prod": prod, "waiting": waiting,

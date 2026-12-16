@@ -96,6 +96,16 @@ class Glablite(unittest.TestCase):
                 "created_at": "2026-01-01T00:00:00Z"}
         return {"id": discussion_id, "notes": [note]}
 
+    def test_prepare_skips_a_project_the_work_config_excludes(self):
+        config = self.root / "work.json"
+        config.write_text(json.dumps({"gitlab_group": "g", "repo_root": str(self.root / "mirror"),
+                                      "excluded_review_projects": ["g/p"]}))
+        env = {**os.environ, "LLMFILES_WORK_CONFIG": str(config)}
+        run = subprocess.run([sys.executable, SCRIPT, "prepare", self.session["url"]],
+                             capture_output=True, text=True, env=env)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("excluded from reviews", run.stdout)
+
     def test_diff_ignores_external_diff_and_textconv_drivers(self):
         run = self.call("diff")
         self.assertEqual(run.returncode, 0, run.stderr)

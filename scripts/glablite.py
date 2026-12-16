@@ -80,7 +80,8 @@ def work_settings():
         config = work_config.load("gitlab_group", "repo_root")
     except SystemExit as error:
         raise Refused(str(error)) from None
-    return config["gitlab_group"], Path(config["repo_root"]).expanduser()
+    return (config["gitlab_group"], Path(config["repo_root"]).expanduser(),
+            config.get("excluded_review_projects", []))
 
 
 def review_script(operation, out, session, *extra):
@@ -147,9 +148,9 @@ def prepare(args):
     match = URL.fullmatch(args.url)
     require(match, "Expected a gitlab.com merge request URL")
     project, iid = match.group(1), int(match.group(2))
-    if project in work_config.EXCLUDED_REVIEW_PROJECTS:
+    group, repo_root, excluded = work_settings()
+    if project in excluded:
         return skipped("The project is excluded from reviews.")
-    group, repo_root = work_settings()
     require(project.startswith(group + "/"), f"{project} is outside {group}")
     rest = project[len(group) + 1:]
     clone = repo_root / rest
