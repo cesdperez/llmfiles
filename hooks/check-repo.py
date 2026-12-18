@@ -16,7 +16,8 @@ MODELS = {"opus", "sonnet", "fable", "haiku", "inherit"}
 EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 OPENCODE_MODEL = re.compile(rf"^[\w-]+/[\w.-]+(#({'|'.join(sorted(EFFORTS | {'none'}))}))?$")
 OPENCODE_MODES = {"subagent", "primary", "all"}
-OPENCODE_ONLY_AGENTS = {"conductor", "reviewer-flash", "worker-flash", "explore-flash"}
+OPENCODE_ONLY_AGENTS = {"conductor", "reviewer-flash", "worker-flash", "explore-flash",
+                        "codex-worker", "codex-reviewer"}
 OPENCODE_BUILTIN_AGENTS = {"build", "plan", "general", "explore"}
 # Only the conductor allows these again, so build, plan and general never pick one.
 CONDUCTOR_ONLY_SUBAGENTS = ("builder-*", "reviewer-flash", "worker-flash", "explore-flash")

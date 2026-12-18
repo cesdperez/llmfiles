@@ -40,9 +40,8 @@ Finish the assigned scope or report the blocker, what remains and what would unb
 ## Delegation
 Keep a step in this session when it builds on the details of the step before it: a chain of edits over the same files, or a fix that follows its own investigation. A handoff passes only a summary, and the next step loses the details. Delegate a piece when it is independent and only its conclusion comes back, when pieces run in parallel, or when this session's context is filling up.
 
-Before delegating in Claude or handling a usage limit, read `~/llmfiles/shared/delegation.md`.
-Use Codex when requested or Anthropic usage is tight. Keep follow-ups with the implementer
-while its context helps. On handoff, pass decisions, open checks and `file:line` pointers.
+Before delegating in Claude, read `~/llmfiles/shared/delegation.md`.
+Keep follow-ups with the implementer while its context helps. On handoff, pass decisions, open checks and `file:line` pointers.
 
 ## Local
 @~/llmfiles/local/CLAUDE.md

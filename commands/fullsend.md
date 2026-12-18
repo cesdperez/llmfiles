@@ -179,7 +179,6 @@ card `--unread` and give one concise instruction.
   progress and remaining work. Otherwise keep enough in the ledger to resume.
 - For parallel edits, isolate each independent part in a worktree with
   `isolation: "worktree"`. Give workers relative paths and keep scratch files there.
-  Omit the original checkout path from a `codex-worker` brief to avoid edits there.
   Use Workflow when requested or useful for many independent units.
 - **Stall check.** For background agents, follow `~/llmfiles/shared/fullsend-waits.md`
   from launch. Record the start and deadline in the ledger.

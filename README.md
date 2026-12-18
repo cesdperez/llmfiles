@@ -117,10 +117,6 @@ input tokens on every spawn: the Artifact tools, and on agents that do not fan o
 MCP tools (`mcp__*`). `worker-fast` keeps MCP tools, because `/dailyworkrecap` sends it to the
 calendar connector. Keep `Skill`: workers and reviewers load `playwright-cli` through it.
 
-`codex-worker` and `codex-reviewer` run `sonnet` at `low` because they only forward the task to
-`codex exec`, which does the work on the ChatGPT plan. Codex follows the matching
-`worker.md` or `reviewer.md` body, and the `codex` CLI must be logged in.
-
 ```markdown
 ---
 name: agent-name
