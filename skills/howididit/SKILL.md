@@ -51,4 +51,4 @@ Add a second block, labelled as the thread reply, only when there is something w
 
 ## Sharing
 
-Stop after printing. When the user asks to share it, save it as a Slack draft in the channel or thread they name, and never send it.
+Stop after printing. When the user asks to share it, save it as a Slack draft in the channel or thread they name, and never send it. The draft tool takes standard Markdown, so write bold as `**text**` there.
