@@ -1,7 +1,7 @@
 # Digest message
 
-How `/teamdigest` and `/repodigest` turn the draft from `scripts/merge-digest.py` into a
-Slack message and publish it.
+How `/teamdigest` and `/repodigest` turn the draft from `scripts/merge-digest.py` into the
+notes for an Artifact page and a Slack message, and publish the message.
 
 ## The draft
 
@@ -29,6 +29,24 @@ becomes
 ```text
 - :waiting: CSV exports of any size download without timing out, and empty ones keep their header row. [ACME-12](url) [!31](url) [!34](url)
 ```
+
+## Page
+
+Before writing `notes.json`, see which epic each change belongs to:
+
+```bash
+python3 ~/llmfiles/scripts/digest-page.py message.md notes.json --list-epics --title x -o /dev/null
+```
+
+It reads each ticket's epic through `twg`, and puts lines with no ticket, or whose ticket has
+no epic, under unplanned. Write `notes.json` with `{}` first if it does not exist yet.
+
+Write `notes.json` next to `message.md`, with the keys the command names and these two:
+
+- `epics`: `{epic key: line}`, one or two plain sentences per epic from `--list-epics`
+  on what moved this period, so a reader connects it to what was planned. Name what is not
+  in prod yet or blocked.
+- `unplanned`: one or two sentences on what the unplanned work was mostly about.
 
 ## Print
 

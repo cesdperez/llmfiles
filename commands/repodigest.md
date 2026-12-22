@@ -42,26 +42,13 @@ note below `---` included, to `message.md` in the scratchpad.
 
 ## Page
 
-Before writing `notes.json`, see which epic each change belongs to:
-
-```bash
-python3 ~/llmfiles/scripts/digest-page.py message.md notes.json --list-epics --title x -o /dev/null
-```
-
-It reads each ticket's epic through `twg`, and puts lines with no ticket, or whose ticket has
-no epic, under unplanned. Write `notes.json` with `{}` first if it does not exist yet.
-
-Write `notes.json` next to it:
+Follow the Page section of `digest-message.md`. This command's own keys in `notes.json`:
 
 - `groups`: `{group: {"tldr": line, "mrs": ["!12", ...]}}`, three to seven groups named by
   the part of the service a user knows (`Licences`, `Login`, `Change data capture`), ordered
   by how much merged in them. A change line joins the group that lists its first MR, so
   list one MR of every line. The `tldr` is one or two plain sentences on what changed for
   the service's users. Housekeeping lines get their own group.
-- `epics`: `{epic key: line}`, one or two plain sentences per epic from `--list-epics`
-  on what moved this period, so a reader connects it to what was planned. Name what is not
-  in prod yet or blocked.
-- `unplanned`: one or two sentences on what the unplanned work was mostly about.
 
 ```bash
 python3 ~/llmfiles/scripts/digest-page.py message.md notes.json [--no-prod-check] \

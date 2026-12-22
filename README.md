@@ -36,14 +36,7 @@ llmfiles/
 │   └── <settings file>
 ├── shared/
 │   ├── CLAUDE.md
-│   ├── agent-docs-bar.md
-│   ├── agentic-clis.md
-│   ├── digest-message.md
-│   ├── digest-page.html
-│   ├── glab-mr-context.md
-│   ├── meta-hub.md
-│   ├── orca-fleet.md
-│   └── review-lenses.md
+│   └── <protocol>.md
 ├── codex/
 │   ├── AGENTS.md
 │   ├── compatibility.md
@@ -57,6 +50,7 @@ llmfiles/
 │   ├── opencode.json
 │   ├── compatibility.md
 │   ├── builders.md
+│   ├── builder-measurements.md
 │   ├── builder-contract.md
 │   ├── fullconduct.md
 │   └── agents/
@@ -157,6 +151,9 @@ is needed.
   checkouts, handoffs and clean results. See [MR setup](shared/glab-mr-context.md).
 - `glab-reviewers.py` ranks eligible reviewers for a project. `orca-status.py`
   maps stages to configured board IDs. Both are read-only helpers for `/fullsend`.
+- `standup-prep.py`, a team's GitLab activity since a date, with each MR fetched once, used by
+  `/standupprep`.
+- `glab_read.py`, the shared `glab` read helpers the GitLab scripts import.
 - `glab-review-queue.py`, assigned GitLab merge requests with approval state, diffs,
   pipelines, and unresolved threads, used by `/glabsummary`.
 - `merge-digest.py`, the draft Slack message for `/teamdigest` and `/repodigest`: what a team
@@ -397,10 +394,13 @@ Deliberately not skills: a skill is auto-listed with its description and can act
 Current protocols:
 - `agent-docs-bar.md`, the quality bar for files an agent reads, used by `/curatemds` and by `/fullsend` and `/bugbounty` for the docs they touch. It names the model it targets, so update it when a new one ships.
 - `orca-fleet.md`, the Orca orchestration commands, worker mode and shipping rules for runs that share a repo, used by `/fleet` and by `/fullsend`, `/bugbounty` and `/curatemds` when they run as its workers or with "unattended".
+- `delegation.md`, which executor takes which work, read before a Claude session delegates.
+- `fullsend-gitlab.md`, `fullsend-handoff.md`, `fullsend-multiple.md`, `fullsend-orca.md`, `fullsend-production.md` and `fullsend-waits.md`, the parts of `/fullsend` that only some runs need. `commands/fullsend.md` says when to read each.
+- `agentic-clis.md`, the upgrade recipes for the CLIs and their companion skills.
 - `meta-hub.md`, checkouts, task ordering and verify for runs whose session sits in a
   checkout that holds other repos, such as a `meta` repo, used by `/fleet` and `/fullsend`.
 - `review-lenses.md`, the lens catalog and risk-based review protocol, used by `/glablensedreview`, `/glablitereview`, `/locallensedreview`.
-- `digest-message.md`, the draft format, wording, print and publish steps shared by `/teamdigest` and `/repodigest`.
+- `digest-message.md`, the draft format, wording, page, print and publish steps shared by `/teamdigest` and `/repodigest`.
 - `digest-page.html`, the Artifact page template `scripts/digest-page.py` fills for `/teamdigest` and `/repodigest`.
 - `glab-mr-context.md`, GitLab MR setup (batched fetch, read-only MR-head worktree, diff anchor map, prior-pass marker check) plus the org-specific lens bindings from `local/`, used by `/glablensedreview` and the per-MR agents of `/glabsummary`. `/glablitereview` gets the same setup from `scripts/glablite.py`.
 
@@ -617,8 +617,8 @@ narrow briefs, sends each to a builder subagent, and reviews every diff. Its edi
 denied, so builders make every change. Its shell still runs tests, git and worktrees, and can
 write files, so that part is instructed, not enforced.
 
-[`opencode/builders.md`](opencode/builders.md) routes each task kind to a builder, names the
-escalation target, and holds the measurements behind each choice. `builder-flash`, `builder-luna`,
+[`opencode/builders.md`](opencode/builders.md) routes each task kind to a builder, and names the
+escalation target. [`opencode/builder-measurements.md`](opencode/builder-measurements.md) holds the measurements behind each choice. `builder-flash`, `builder-luna`,
 `builder-terra` and `builder-terra-medium` share [`opencode/builder-contract.md`](opencode/builder-contract.md). `builder-flash` runs on
 DeepSeek Flash through the OpenCode Go plan, and `builder-luna` takes its briefs when Flash hits its usage limit. Retry and escalation
 live in [`opencode/agents/conductor.md`](opencode/agents/conductor.md).
