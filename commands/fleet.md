@@ -93,7 +93,7 @@ orca worktree create --repo path:<repo root> --name <slug> --no-parent \
   --base-branch origin/<base> [--reference <JIRA-KEY>] --agent claude --json \
   --prompt "/<command> <sources or full task text> <endpoint phrase> [fix leftovers] unattended
 
-<the context block from the spec in Launch, without the authorization line>"
+<the context block from the spec in Launch, without the authorization and subagent lines>"
 ```
 
 Pass one `--reference` per Jira key the task comes from, so the Orca card links its
@@ -118,6 +118,7 @@ Context: <decisions from this conversation that the task depends on, and what th
 sibling tasks change, so the worker leaves those alone>
 Files: <files it will likely touch>
 This coordinator authorizes the run's own pushes, MR or PR with its review requests, thread replies and merge, and Jira steps.
+This task asks for the subagents the skill's own steps call for, such as its reviewers, and for no others.
 Follow ~/llmfiles/shared/orca-fleet.md: worker mode, and sharing a repo with sibling worktrees.
 ```
 

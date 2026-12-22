@@ -23,6 +23,9 @@ fails or a worker's state is unclear. The commands below are the ones that work.
   every command a worker runs (`/fullsend`, `/bugbounty`) stays model-invocable.
 - The preamble tells workers to post nothing to Slack, GitHub or other channels. A spec
   that needs pushes, MRs, PRs or Jira updates must say so.
+- The preamble forbids subagents unless the task asks for them, so a run reviews its own
+  change where the command would have used a reviewer. A spec that invokes a command asks
+  for the subagents that command's own steps call for, and for no others.
 - A chat is bound to one Run at a time. A second `run-create` rebinds it without warning,
   and `run-use --id <run_id>` binds it back. Pass `--run` explicitly on `task-create` and
   `check`.
