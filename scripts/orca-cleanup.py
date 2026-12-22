@@ -89,14 +89,14 @@ def prune_leads(removable, children):
 
 
 def compose_verdict(unit, kept_projects, removed_roots, exists):
+    workdir = unit["working_dir"]
+    # Tools like the Supabase CLI set the project label but no working_dir: no checkout to prove gone or repair from.
+    if not workdir:
+        return None
     if unit["name"] in kept_projects:
         files = unit["config_files"]
         if files and any(not exists(f) for f in files) and any(exists(f) for f in files):
             return "repair"
-        return None
-    workdir = unit["working_dir"]
-    # Tools like the Supabase CLI set the project label but no working_dir: no checkout to prove gone.
-    if not workdir:
         return None
     if not exists(workdir) or any(inside(workdir, root) for root in removed_roots):
         return "down"
@@ -118,6 +118,14 @@ def branch_verdict(facts):
     if facts["name"].startswith(AGENT_BRANCH_PREFIXES) and facts["age_s"] >= AGENT_BRANCH_AGE_S:
         return "delete"
     return None
+
+
+def owns_volume(labels, project):
+    """Whether Compose made this volume for the project. Expects one its containers mount or that carries its label."""
+    if "com.docker.volume.anonymous" in labels:
+        return True
+    # Other tools set the project label too, and a container can mount another project's volume.
+    return labels.get("com.docker.compose.project") == project and "com.docker.compose.volume" in labels
 
 
 def run(cmd, cwd=None, timeout=120):
@@ -348,28 +356,48 @@ class Cleanup:
                 "config_files": [f for f in labels.get("com.docker.compose.project.config_files", "").split(",") if f],
             }
             verdict = compose_verdict(unit, self.keep_projects, self.removed_roots, os.path.exists)
-            projects.setdefault(project, []).append((verdict, unit["working_dir"]))
+            mounted = {m["Name"] for m in container.get("Mounts", []) if m.get("Type") == "volume"}
+            projects.setdefault(project, []).append((verdict, unit["working_dir"], mounted))
             if verdict == "repair":
                 self.compose_repair(unit, labels.get("com.docker.compose.service"), name)
         for project, members in projects.items():
             self.compose_project(project, members)
 
     def compose_project(self, project, members):
-        gone = [workdir for verdict, workdir in members if verdict == "down"]
+        gone = [workdir for verdict, workdir, _ in members if verdict == "down"]
         # Going down removes every container and volume of the project, so one in use keeps them all.
         if gone and len(gone) == len(members):
-            self.compose_down(project, gone[0])
+            self.compose_down(project, gone[0], set().union(*(mounted for _, _, mounted in members)))
         elif gone:
             self.keep("compose", project, f"checkout {gone[0]} is gone, but other containers of the project may be in use")
 
-    def compose_down(self, project, workdir):
+    def compose_down(self, project, workdir, mounted):
+        volumes, err = self.project_volumes(project, mounted)
+        if err:
+            self.errors.append({"kind": "compose", "target": project, "error": err})
+            return
+        owned = [name for name, labels in volumes.items() if owns_volume(labels, project)]
+
         def down():
-            code, out, err = run(["docker", "compose", "-p", project, "down", "--volumes", "--remove-orphans"])
-            if code != 0:
-                return code, out, err
-            _, volumes, _ = run(["docker", "volume", "ls", "-q", "--filter", f"label=com.docker.compose.project={project}"])
-            return run(["docker", "volume", "rm", *volumes.split()]) if volumes.split() else (0, "", "")
-        self.act("compose", project, f"its checkout {workdir} is gone", cmd=down)
+            # Without a Compose file, `--volumes` removes every volume with the project label, whoever made it.
+            result = run(["docker", "compose", "-p", project, "down", "--remove-orphans"])
+            return run(["docker", "volume", "rm", *owned]) if result[0] == 0 and owned else result
+        if self.act("compose", project, f"its checkout {workdir} is gone", cmd=down):
+            for name in sorted(volumes.keys() - set(owned)):
+                self.keep("volume", name, f"used or labelled by removed project {project}, but not made by Compose for it")
+
+    def project_volumes(self, project, mounted):
+        """The labels of each volume the project's containers mount or that carries its label, and any error."""
+        code, out, err = run(["docker", "volume", "ls", "-q", "--filter", f"label=com.docker.compose.project={project}"])
+        if code != 0:
+            return {}, err or "docker volume ls failed"
+        names = sorted(mounted | set(out.split()))
+        if not names:
+            return {}, None
+        code, out, err = run(["docker", "volume", "inspect", *names])
+        if code != 0:
+            return {}, err or "docker volume inspect failed"
+        return {volume["Name"]: volume.get("Labels") or {} for volume in json.loads(out)}, None
 
     def compose_repair(self, unit, service, name):
         live_files = [f for f in unit["config_files"] if os.path.exists(f)]
