@@ -75,7 +75,7 @@ TSB has no field. Compute `ctl - atl` (positive = fresh, negative = fatigued).
 ```bash
 source ~/.zshrc
 printf 'user = "API_KEY:%s"\n' "$INTERVALS_API_KEY" | curl -s -K - \
-  "https://intervals.icu/api/v1/athlete/$INTERVALS_ATHLETE_ID/activities?oldest=2026-05-01&newest=2026-05-26&limit=50" \
+  "https://intervals.icu/api/v1/athlete/$INTERVALS_ATHLETE_ID/activities?oldest=$(date -v-28d +%Y-%m-%d)&newest=$(date +%Y-%m-%d)&limit=50" \
   > /tmp/activities.json
 
 jq '[.[] | {
@@ -116,7 +116,6 @@ printf 'user = "API_KEY:%s"\n' "$INTERVALS_API_KEY" | curl -s -K - \
 - **jq null safety**: use `// 0` for fields that may be null (e.g. `icu_training_load // 0`)
 - **Athlete ID 0**: works as shortcut for your own data in most endpoints
 - **No server-side type filtering**: `?type=Ride` is silently ignored; always filter client-side with jq
-- **jq arithmetic after pipe**: `| * 10` is invalid jq. The dot is implicit in filters but NOT in math operators. Use `| . * 10` or restructure: `(.distance / 1000 * 10 | round) / 10`, never `(.distance / 1000 | * 10 | round / 10)`
 - **Pagination required for large date ranges**: API caps at ~500 results per request; if `length == 500`, the results are truncated. Paginate by using the oldest `start_date_local` in the batch as `newest` for the next request, then `unique_by(.id)` when merging
 - **Save responses to files before jq**: activity responses are large, and piping them through shell variables causes control character parse errors in jq; use `curl ... > /tmp/batch.json` and pass files directly to jq
 - **Indoor vs outdoor**: use `type == "VirtualRide"`, not power presence, to identify indoor trainer rides; `icu_weighted_avg_watts` can be non-null on some `Ride` activities

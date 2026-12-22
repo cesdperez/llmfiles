@@ -7,7 +7,7 @@ description: Best practices for Svelte 5 and SvelteKit 2.9+ development. Use whe
 
 ## References
 
-- Read `~/llmfiles/skills/svelte/references/sveltekit.md` when writing routes, load functions, form actions, API endpoints or hooks, importing from `$app/*` or `@sveltejs/kit`, or running dev/build/check commands.
+- Read `~/llmfiles/skills/svelte/references/sveltekit.md` when writing routes, load functions, form actions, API endpoints or hooks, or importing from `$app/*` or `@sveltejs/kit`.
 - Read `~/llmfiles/skills/svelte/references/components.md` when passing snippets as props or typing component props with TypeScript.
 
 ## Rune Traps

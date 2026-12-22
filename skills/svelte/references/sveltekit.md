@@ -1,40 +1,5 @@
 # SvelteKit Reference
 
-## File Structure
-
-```
-src/
-├── lib/                    # Shared code ($lib alias)
-│   ├── components/
-│   ├── server/             # Server-only ($lib/server)
-│   └── utils/
-├── routes/
-│   ├── +layout.svelte      # Root layout
-│   ├── +page.svelte        # Home page
-│   ├── +page.server.ts     # Server load/actions
-│   ├── api/
-│   │   └── [endpoint]/
-│   │       └── +server.ts  # API endpoint
-│   └── [slug]/
-│       ├── +page.svelte
-│       └── +page.ts        # Universal load
-├── hooks.server.ts
-├── hooks.client.ts
-└── app.html
-```
-
-## Routing Files
-
-| File | Purpose |
-|------|---------|
-| `+page.svelte` | Page component |
-| `+page.ts` | Universal load (runs on server & client) |
-| `+page.server.ts` | Server-only load + form actions |
-| `+layout.svelte` | Persistent UI wrapper |
-| `+layout.ts/+layout.server.ts` | Layout data loading |
-| `+server.ts` | API endpoint (GET, POST, etc.) |
-| `+error.svelte` | Error boundary |
-
 ## Load Functions
 
 ### Universal Load (+page.ts)
@@ -154,20 +119,4 @@ import { goto, invalidate, invalidateAll } from '$app/navigation';
 import { page, navigating } from '$app/state';
 import { enhance } from '$app/forms';
 import { json, error, redirect, fail } from '@sveltejs/kit';
-```
-
-## Commands
-
-```bash
-# Development
-npm run dev              # Start dev server
-npm run dev -- --open    # Open in browser
-
-# Build & Preview
-npm run build            # Production build
-npm run preview          # Preview production build
-
-# Type checking
-npm run check            # Run svelte-check
-npm run check:watch      # Watch mode
 ```
