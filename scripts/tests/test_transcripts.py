@@ -101,6 +101,38 @@ class SetupRevs(unittest.TestCase):
         self.assertIsNone(revs.resolve("~/.claude/settings.json:effortLevel"))
         self.assertIsNone(revs.resolve("deadbee"))
 
+    def rewrite(self, *commits):
+        """Points main at a new history of (message, days ago authored), as a history rewrite does."""
+        self.git("config", "user.name", "rewritten")
+        self.git("checkout", "-q", "--orphan", "rewritten")
+        for message, days in commits:
+            self.git("commit", "-q", "--allow-empty", "-m", message, when=NOW - days * DAY)
+        self.git("branch", "-f", "main", "rewritten", when=NOW - DAY)
+        return self.git("log", "--reverse", "--format=%H", "main").split()
+
+    def test_a_sha_rewritten_off_main_resolves_to_the_same_commit_on_main(self):
+        _, b, c = self.rewrite(("c0", 10), ("c1", 5), ("c2", 2))
+        revs = tr.SetupRevs(str(self.repo))
+        self.assertNotEqual(b, self.b)
+        self.assertEqual(revs.resolve(self.b[:7]), b)
+        self.assertEqual(revs.resolve(b), b)
+        self.assertTrue(revs.contains(c, b))
+
+    def test_a_setup_from_before_the_rewrite_holds_the_same_commits(self):
+        _, b, _ = self.rewrite(("c0", 10), ("c1", 5), ("c2", 2))
+        revs = tr.SetupRevs(str(self.repo))
+        self.assertTrue(revs.contains(self.c, b))
+        self.assertTrue(revs.contains(self.b, b))
+        self.assertFalse(revs.contains(self.a, b))
+        self.assertEqual(revs.first_containing([b]), NOW - 5 * DAY)
+
+    def test_a_sha_off_main_with_no_single_match_is_unresolved(self):
+        self.rewrite(("c0", 10), ("c1", 4), ("c2", 2), ("c2", 2))
+        revs = tr.SetupRevs(str(self.repo))
+        self.assertIsNone(revs.resolve(self.b))
+        self.assertIsNone(revs.resolve(self.c))
+        self.assertIsNotNone(revs.resolve(self.a))
+
     def test_a_missing_repo_names_no_rev(self):
         revs = tr.SetupRevs(str(Path(self.tmp.name) / "nope"))
         self.assertIsNone(revs.at(NOW))

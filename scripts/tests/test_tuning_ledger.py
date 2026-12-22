@@ -166,6 +166,20 @@ class MeasuringBySetup(unittest.TestCase):
                          {"split": "commit", "before": 1.0, "measured": 2.0, "moved": "as_expected"})
         self.assertEqual((saved["a"]["measured_before"], saved["a"]["measured"], saved["a"]["verdict"]), (1.0, 2.0, "kept"))
 
+    def test_a_rewritten_main_keeps_the_sessions_on_their_side_of_the_change(self):
+        d = Path(self.tmp.name)
+        (_, change), git = git_repo(d / "rewritten", [40, 10])
+        git("config", "user.name", "rewritten")
+        git("checkout", "-q", "--orphan", "new")
+        for n, days in enumerate([40, 10]):
+            git("commit", "-q", "--allow-empty", "-m", f"c{n}", when=NOW - days * 86400)
+        git("branch", "-f", "main", "new", when=NOW - 3 * 86400)
+        self.revs = tr.SetupRevs(str(d / "rewritten"))
+        write_jsonl(self.root / "-p" / "between.jsonl", [
+            slash("fullsend", 5 * DAY_MIN), assistant("m3", 5 * DAY_MIN - 1, content=[tool_use("t4", "Read")])])
+        results, _ = self.measure(entry(id="a", date="2026-06-05", where=[change[:7]], baseline=9))
+        self.assertEqual((results["a"]["split"], results["a"]["before"], results["a"]["measured"]), ("commit", 1.0, 1.5))
+
     def test_a_where_that_is_no_commit_splits_by_the_entry_date(self):
         results, _ = self.measure(entry(id="a", date="2026-06-05", where=["~/.claude/settings.json:effortLevel"]))
         self.assertEqual((results["a"]["split"], results["a"]["before"], results["a"]["measured"]), ("date", 1.0, 2.0))

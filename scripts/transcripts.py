@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import time
+from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
@@ -273,8 +274,11 @@ class SetupRevs:
         self.repo, self.branch = repo, branch
         self.timeline = self._timeline()
         self._times = [ts for ts, _ in self.timeline]
-        self._mainline = set(self._git("rev-list", branch).split())
-        self._descendants, self._ancestry = {}, {}
+        self._mainline = self._identities(branch)
+        self._by_identity = defaultdict(list)
+        for sha, identity in self._mainline.items():
+            self._by_identity[identity].append(sha)
+        self._descendants, self._histories = {}, {}
 
     def _git(self, *args):
         result = subprocess.run(["git", "-C", self.repo, *args], capture_output=True, text=True)
@@ -298,6 +302,11 @@ class SetupRevs:
         # Moves in the same second keep the order git recorded them in, not sha order.
         return sorted(moves, key=lambda m: m[0])
 
+    def _identities(self, *args):
+        """Each listed commit's author time and subject, which a history rewrite leaves alone."""
+        lines = self._git("log", "--format=%H%x1f%at %s", *args).splitlines()
+        return dict(line.split("\x1f", 1) for line in lines)
+
     def at(self, ts):
         """The commit main pointed at at that moment, or None before its history."""
         if ts is None:
@@ -306,20 +315,26 @@ class SetupRevs:
         return self.timeline[i][1] if i >= 0 else None
 
     def resolve(self, ref):
-        """The full sha of a commit ref, or None for anything else, such as a settings key."""
-        return self._git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").strip() or None
+        """The full sha on main of a commit ref. A sha a rewrite took off main gives the commit that
+        replaced it. None when main holds no single match, or for anything else, such as a settings key."""
+        sha = self._git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").strip()
+        if not sha or sha in self._mainline:
+            return sha or None
+        matches = self._by_identity.get(self._identities("-1", sha).get(sha), [])
+        return matches[0] if len(matches) == 1 else None
 
     def contains(self, rev, commit):
-        """Whether rev has commit in its history."""
+        """Whether rev has commit in its history. A rev from before a rewrite of main holds a commit
+        when it holds the one that commit replaced."""
         if rev in self._mainline:
             if commit not in self._descendants:
                 path = self._git("rev-list", "--ancestry-path", f"{commit}..{self.branch}").split()
                 self._descendants[commit] = set(path) | ({commit} if commit in self._mainline else set())
             return rev in self._descendants[commit]
-        if (rev, commit) not in self._ancestry:
-            ok = subprocess.run(["git", "-C", self.repo, "merge-base", "--is-ancestor", commit, rev], capture_output=True)
-            self._ancestry[(rev, commit)] = ok.returncode == 0
-        return self._ancestry[(rev, commit)]
+        if rev not in self._histories:
+            history = self._identities(rev)
+            self._histories[rev] = set(history) | set(history.values())
+        return commit in self._histories[rev] or self._mainline.get(commit) in self._histories[rev]
 
     def first_containing(self, commits):
         """When main first held all the commits, or None if it never did."""
