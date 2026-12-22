@@ -95,8 +95,9 @@ something, disputes the finding, or the author resolved it.
 ## Phase 1: Review
 
 Apply the shared review depth rules to the selected lenses. Treat dispatched high-risk
-MRs as high risk. Require confirmed evidence in every brief. Discard refuted and
-unconfirmed findings, including on follow-up and dry runs.
+MRs as high risk. Ask every lens for all its findings, with unsettled ones marked
+unconfirmed. Run the check on each unconfirmed finding yourself, then discard what is
+refuted or still unconfirmed, including on follow-up and dry runs.
 
 Give each agent its mandate, user exclusions, finding format and the shared brief,
 including repo-specific bindings from `glab-mr-context.md`. Synthesize even on dry runs.

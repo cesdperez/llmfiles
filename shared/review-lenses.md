@@ -19,9 +19,9 @@ The calling command owns and must supply:
   cross-repo hits), with sources and any gaps.
 - **output shape**: the report format shown to the user.
 - **write policy**: what, if anything, may be posted or edited, and when.
-- **uncertainty policy**: drop a finding the lens cannot settle (the default, for a review
-  that posts on someone else's MR), or report it as unconfirmed (a local review, where a
-  miss costs more than a check).
+- **uncertainty policy**: what the report does with a finding nobody could settle: drop it
+  (the default, for a review that posts on someone else's MR), or show it as unconfirmed (a
+  local review, where a miss costs more than a check). It does not limit what a lens returns.
 
 This file owns the fan-out rules, the lens catalog, and the synthesis rules. When a
 command's instructions conflict with this file, the command wins.
@@ -46,11 +46,11 @@ command's instructions conflict with this file, the command wins.
    against the real code, not against the diff alone: does the guard it claims is missing
    exist further up the call path? Is the branch it claims is broken actually reachable?
    Is the "duplicate" helper actually different? Drop what the code refutes, and any
-   finding that contradicts a decision stated in the intent. A finding the lens can neither
-   confirm nor refute follows the caller's uncertainty policy: dropped by default, or
-   reported as unconfirmed with a resolving check when the caller asks.
-5. **Context.** Include the caller's uncertainty policy in every brief. Gather shared
-   inputs once in parallel where useful. Put ticket criteria, applicable instruction
+   finding that contradicts a decision stated in the intent. Return a finding the lens can
+   neither confirm nor refute as unconfirmed, with the check that would settle it. The
+   caller applies its uncertainty policy after the lenses report.
+5. **Context.** Gather shared inputs once in parallel where useful. Put ticket criteria,
+   applicable instruction
    chains and lint rules, and batched dependency hits with source pointers in the shared
    brief when in scope. Reuse caller-provided evidence. Reviewers inspect relevant hits
    and fill specific gaps. Record unavailable inputs against the affected mandates.
