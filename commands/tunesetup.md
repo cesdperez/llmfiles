@@ -22,9 +22,9 @@ Propose only. This command edits two files: the price table in `~/llmfiles/scrip
 
 Read the newest earlier run directory, if there is one: `usage.json`, `stages.json` and `report.md` where available. The periods can differ in length, so compare rates: per session, per run or per day, never totals.
 
-Read the period's changes and measurements that bear on the focus. Skip unrelated builder and review benchmarks.
+Read the period's changes and measurements that bear on the focus. Skip unrelated review benchmarks.
 - `git -C ~/llmfiles log --since=<period start> --stat main`: which files churned. A file changed many times is a candidate for a structural fix rather than another edit.
-- `python3 ~/llmfiles/scripts/builder-evals.py summary` and `python3 ~/llmfiles/scripts/builder-evals.py usage`: the opencode conductor's ledger.
+- `python3 ~/llmfiles/scripts/opencode-usage.py --since <period start>`: opencode sessions by agent and model.
 - `~/llmfiles/local/review-bench/results.md`, when it exists: the review benchmark.
 
 ## 2. Measure

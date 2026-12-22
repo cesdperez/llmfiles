@@ -18,10 +18,10 @@ These adaptations take precedence over the Claude-specific instructions in `~/ll
 
 ## Agents
 
-- Subagents run on ChatGPT models, except the Flash agents, which run on OpenCode Go. Opus is reserved for the `conductor` primary agent.
-- `codex-worker` and `codex-reviewer` run their task on the GPT model themselves. There is no `codex exec` step, and they have network access.
+- Agents run on the `claude-agent` provider with the model and effort of the Claude agent of the same name. `reviewer` and `reviewer-fast` run on GPT-6.3 Astra, on the ChatGPT plan.
+- `codex-reviewer` does not exist here, because `reviewer` already runs on OpenAI. Send the second-family pass of `review-lenses.md` to `reviewer-opus`.
+- When `reviewer` or `reviewer-fast` is unavailable, follow "When Astra is unavailable" in `~/llmfiles/shared/delegation.md`.
 - A subagent cannot start its own subagents.
-- When an OpenAI subagent hits a usage limit, report the blocked work instead of moving it to Anthropic.
 
 ## GitLab
 

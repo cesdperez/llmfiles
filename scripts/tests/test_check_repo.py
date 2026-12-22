@@ -74,3 +74,35 @@ class AgentFrontmatter(unittest.TestCase):
             errors = self.check("disallowedTools: Edit")
         self.assertEqual(len(errors), 1)
         self.assertIn("ruby", errors[0])
+
+
+class OpencodePins(unittest.TestCase):
+    def check(self, name, model):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            claude, wrapper = root / "agents/worker.md", root / f"opencode/agents/{name}.md"
+            claude.parent.mkdir()
+            wrapper.parent.mkdir(parents=True)
+            claude.write_text("---\nname: worker\ndescription: Works\nmodel: opus\neffort: medium\n---\n")
+            wrapper.write_text(f"---\ndescription: Works\nmode: subagent\nmodel: {model}\n---\n")
+            files = {"agents/*.md": [claude], "opencode/agents/*.md": [wrapper]}
+            with patch.object(repo, "ROOT", root), patch.object(repo, "tracked", side_effect=files.get), \
+                    patch.object(repo, "errors", []):
+                repo.check_opencode_agents()
+                return repo.errors
+
+    def test_the_claude_pin_and_another_provider_pass(self):
+        for model in ("claude-agent/opus#medium", "openai/gpt-6.3-astra#high"):
+            with self.subTest(model=model):
+                self.assertEqual(self.check("worker", model), [])
+
+    def test_a_different_claude_model_or_effort_is_reported(self):
+        for model in ("claude-agent/opus#high", "claude-agent/sonnet#medium"):
+            with self.subTest(model=model):
+                errors = self.check("worker", model)
+                self.assertEqual(len(errors), 1)
+                self.assertIn("`claude-agent/opus#medium`", errors[0])
+
+    def test_only_a_listed_agent_may_lack_a_claude_counterpart(self):
+        self.assertEqual(self.check("reviewer-opus", "claude-agent/opus#high"), [])
+        self.assertIn("has no Claude agent", self.check("conductor", "claude-agent/opus#medium")[0])

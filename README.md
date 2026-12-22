@@ -49,10 +49,6 @@ llmfiles/
 ├── opencode/
 │   ├── opencode.json
 │   ├── compatibility.md
-│   ├── builders.md
-│   ├── builder-measurements.md
-│   ├── builder-contract.md
-│   ├── fullconduct.md
 │   └── agents/
 │       └── <agent-name>.md
 ├── CLAUDE.md
@@ -102,7 +98,8 @@ Named subagents the orchestrator delegates to. Each pins a model alias and an ef
 session's own model and effort never leak into delegated work. The session and every agent
 whose output needs judgment run `opus`. Agents whose tasks have known steps (`Explore`,
 `gitlab`, `worker-fast`) run `sonnet`, where speed matters more than the quality gap on hard
-reasoning. Effort is the dial within each model, and it is re-tuned on every release: a level
+reasoning. `reviewer-haiku` runs `haiku`, because `/glablitereview` has to stay cheap and its session
+verifies every finding. Effort is the dial within each model, and it is re-tuned on every release: a level
 name does not mean the same amount of thinking across models (Sonnet `medium` is not Opus
 `medium`), so pick a level from an effort sweep on your own tasks, not from its name.
 
@@ -110,6 +107,10 @@ name does not mean the same amount of thinking across models (Sonnet `medium` is
 input tokens on every spawn: the Artifact tools, and on agents that do not fan out, `Agent` and
 MCP tools (`mcp__*`). `worker-fast` keeps MCP tools, because `/dailyworkrecap` sends it to the
 calendar connector. Keep `Skill`: workers and reviewers load `playwright-cli` through it.
+
+`codex-reviewer` runs `sonnet` at `low` because it only forwards the audit to `codex exec`, which
+does the review with `gpt-6.3-astra` at high effort on the ChatGPT plan. Codex follows the
+`reviewer.md` body, and the `codex` CLI must be logged in.
 
 ```markdown
 ---
@@ -123,7 +124,7 @@ disallowedTools: Edit, Write, NotebookEdit, Agent, Artifact, ArtifactComments, A
 Standing instructions for the agent.
 ```
 
-Model aliases (`opus`, `fable`, `sonnet`) resolve to the newest model of that family, so the
+Model aliases (`opus`, `fable`, `sonnet`, `haiku`) resolve to the newest model of that family, so the
 files need no edit when a new version ships. Files named after a built-in agent (`Explore`,
 `general-purpose`) replace it.
 
@@ -210,8 +211,8 @@ is needed.
   from `local/work.json` has finished its pass on an MR. Its tests are in `scripts/tests/`.
 - `routines.py`, the launchd jobs in [Scheduled routines](#scheduled-routines): it installs
   and removes their plists and runs each job. Its tests are in `scripts/tests/`.
-- `builder-evals.py`, the ledger of the opencode conductor's builder runs and finished tasks
-  (see [Conductor](#conductor)), plus a usage report from opencode's sessions. It reads model and wall time from the opencode session API.
+- `opencode-usage.py`, a usage report from opencode's sessions, read from its session API (see
+  [opencode](#opencode)).
 
 ### Comparing harness rules
 
@@ -532,12 +533,10 @@ attribution for GitLab text. Each adapter loads its existing `commands/<name>.md
 supplies any further differences. Codex agent definitions load the corresponding
 `agents/<name>.md` body; `explorer` maps to Claude's `Explore`.
 
-Codex agents use `gpt-6.1-sol` at high effort for `worker`, `reviewer`, and
-`general-purpose`, and medium effort for `reviewer-fast`. `worker-fast` and `gitlab` use
-`gpt-6.1-terra` at medium effort, which needs Codex CLI 0.165.0 or later. `explorer` uses
-`gpt-6-luna` at high effort, whose usage limits suit high-volume search. These are explicit model IDs,
-not Claude aliases or equivalent effort levels. Choose available models in the TOML files
-if your account does not support them; `$whichmodels` proposes changes to Codex settings.
+Each file in `codex/agents/` pins an explicit model ID and effort, not a Claude alias or an
+equivalent effort level. `worker-fast` and `gitlab` run on Terra, which needs Codex CLI 0.165.0 or
+later. `explorer` runs on Luna, whose usage limits suit high-volume search. Choose available models
+in the TOML files if your account does not support them; `$whichmodels` proposes changes to Codex settings.
 
 Adaptation boundaries:
 
@@ -555,7 +554,7 @@ Adaptation boundaries:
 
 opencode reads `~/.config/opencode/`. Its `claude-agent` provider runs the local Claude Code on
 the Claude subscription, and its `openai` provider runs on the ChatGPT plan; `opencode auth list`
-shows both once logged in. `opencode/opencode.json` defaults to `openai/gpt-6.1-sol#high` and loads
+shows both once logged in. `opencode/opencode.json` defaults to `claude-agent/opus#high` and loads
 `shared/CLAUDE.md` and `opencode/compatibility.md` as instructions on every model.
 
 Commands link as one directory, since opencode accepts their Claude frontmatter. Agents link
@@ -581,17 +580,13 @@ step with `codex/skills/`.
 Run a command as `/name` in the TUI. `opencode run "/name"` sends the text as a plain message, so
 script a command with `opencode api POST /api/session/<id>/command -d '{"name": "<name>", "text": "<arguments>"}'`.
 
-Each `opencode/agents/<name>.md`, except the [conductor](#conductor) and its builders, loads the body of `agents/<name>.md`. `explore` is Claude's
-`Explore`, and `codex-worker` and `codex-reviewer` load the `worker` and `reviewer` bodies and run
-them on GPT directly, with no `codex exec` step. The `#variant` in a model ID is its effort level:
-
-| Agent | Model |
-| --- | --- |
-| `worker`, `reviewer`, `general-purpose` | `openai/gpt-6.1-sol#high` |
-| `reviewer-fast` | `openai/gpt-6.1-sol#medium` |
-| `worker-fast`, `gitlab` | `openai/gpt-6.1-terra#medium` |
-| `explore` | `openai/gpt-6-luna#medium` |
-| `codex-worker`, `codex-reviewer` | `openai/gpt-6.1-sol#high` |
+The setup mirrors Claude Code. Each `opencode/agents/<name>.md` loads the body of
+`agents/<name>.md` and repeats its model and effort on the `claude-agent` provider, and
+`check-repo.py` fails when the two differ. `explore` is Claude's `Explore`. `reviewer` and
+`reviewer-fast` are the exception: they run on OpenAI, so `codex-reviewer` has no counterpart here, and `reviewer-opus`,
+which loads `agents/reviewer.md`, is both the second model family and the fallback when Astra is
+[unavailable](shared/delegation.md#when-astra-is-unavailable). opencode has no fallback setting
+per agent, so the calling session applies that rule. The `#variant` in a model ID is its effort level.
 
 `opencode models` lists model IDs, and `opencode api GET /api/model` lists each model's variants.
 Read-only agents deny the `edit` permission, which removes the write, edit and patch tools. The
@@ -609,63 +604,10 @@ Adaptation boundaries:
   reports token counts and tool calls per session.
 - `/dailyworkrecap` reads Claude transcripts only. opencode sessions are not collected.
 
-#### Conductor
-
-`conductor` is an opencode-only primary agent on `claude-agent/opus#medium`. Switch to
-it with Tab in the TUI, or run `opencode run --agent conductor "<task>"`. It splits a task into
-narrow briefs, sends each to a builder subagent, and reviews every diff. Its edit tools are
-denied, so builders make every change. Its shell still runs tests, git and worktrees, and can
-write files, so that part is instructed, not enforced.
-
-[`opencode/builders.md`](opencode/builders.md) routes each task kind to a builder, and names the
-escalation target. [`opencode/builder-measurements.md`](opencode/builder-measurements.md) holds the measurements behind each choice. `builder-flash`, `builder-luna`,
-`builder-terra` and `builder-terra-medium` share [`opencode/builder-contract.md`](opencode/builder-contract.md). `builder-flash` runs on
-DeepSeek Flash through the OpenCode Go plan, and `builder-luna` takes its briefs when Flash hits its usage limit. Retry and escalation
-live in [`opencode/agents/conductor.md`](opencode/agents/conductor.md).
-
-`reviewer-flash` runs the review's rule-lens bundle, `worker-flash` the browser checks and `explore-flash` the code searches, all on Flash.
-
-A global `subagent` deny on `builder-*`, `reviewer-flash`, `worker-flash` and `explore-flash` in `opencode.json` keeps `build`, `plan`
-and `general` from calling them. The conductor allows them again, plus `worker`, `codex-worker`,
-`explore`, `reviewer`, `reviewer-fast` and `codex-reviewer`, and nothing else. The Flash agents run on
-OpenCode Go and the rest on OpenAI; Opus is reserved for the conductor.
-
-`/fullconduct` is `/fullsend` on the conductor. It is defined under `commands` in
-`opencode.json`, not in `commands/`, so Claude Code never sees it. It loads `commands/fullsend.md`
-unchanged with [`opencode/fullconduct.md`](opencode/fullconduct.md), which holds what differs:
-builders implement and fix, and the conductor runs the review lenses itself. `/fullsend` stays as
-it is in both tools.
-
-Every settled brief and every finished task adds a row to `local/builder-evals.jsonl`
-(`LLMFILES_BUILDER_EVALS` overrides the path). To check how the setup is doing, run both reports.
-Each takes `--since` (`7d`, `24h` or an ISO date); `summary` covers all time without it, and `usage` covers the last 7 days.
-
-`python3 ~/llmfiles/scripts/builder-evals.py summary` reads the ledger:
-
-- `flags` lists each model and kind whose 95% confidence bound misses the routing bar in `builders.md`,
-  and each model whose quota errors pass 10%. An empty list means nothing needs to move.
-- `tasks` is the end-to-end view: `green_rate`, and the average briefs, fix briefs, escalations
-  and review findings per task. More fix briefs or findings per task means builders return weaker work.
-- `provider_split` is the real split of runs across plans.
-- Per model and `by_kind`: a low `pass_rate` or a high `escalation_rate` means that builder is
-  wrong for that kind. `builders.md` sets the bar that moves a kind. Compare `avg_wall_s` only between builders that pass.
-- `quota_errors` and `quota_error_rate` count briefs a builder dropped on a usage limit. They stay
-  out of `pass_rate`, `escalation_rate` and `provider_split`.
-
-Judge a model switch before and after by comparing `summary --since <switch date>` with the window
-before it. Comparing candidate models on the same tasks is a job for offline evals.
-
-`python3 ~/llmfiles/scripts/builder-evals.py usage` reads opencode's own sessions, so it covers
-every agent, including the conductor, reviewers, workers and `explore-flash`, at no runtime cost:
+`python3 ~/llmfiles/scripts/opencode-usage.py` reads opencode's own sessions, at no runtime
+cost. It takes `--since` (`7d`, `24h` or an ISO date) and covers the last 7 days without it:
 
 - Per agent and model: sessions, `failed` and `interrupted` counts, fresh `tokens` (input, output and
-  reasoning), `cache_read` and `avg_wall_s`. A rise in `failed` on a Flash agent is usually its quota.
-- `provider_token_split` is each plan's share of fresh tokens. The ledger's `cost` stays 0 on
-  subscription plans, so tokens are the load measure.
-
-`check-repo.py` checks that each builder reads the contract, that `builders.md` and the builder
-files name the same builders, that every agent the conductor allows or `builders.md` escalates to
-exists, that the global deny rules are in place, and that each `opencode.json` command runs on an
-existing agent and shadows no file in `commands/`. `/whichmodels` does not cover the conductor or
-the builders. The other commands (`/fleet`, `/bugbounty`, the review commands and the rest) are not
-adapted to the conductor: run them from `build`.
+  reasoning), `cache_read` and `avg_wall_s`. A rise in `failed` on a reviewer can be the ChatGPT plan's limit.
+- `provider_token_split` is each plan's share of fresh tokens. Subscription plans report no cost,
+  so tokens are the load measure.

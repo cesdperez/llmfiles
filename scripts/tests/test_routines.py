@@ -394,24 +394,38 @@ print(json.dumps({"type":"result","subtype":"error_max_budget_usd","result":"par
         self.assertEqual(draft.read_text(), "notes\n")
 
 
-class CodexDeadline(unittest.TestCase):
-    def test_forwarders_use_earlier_scheduled_deadline_and_literal_task(self):
+class CodexForwarder(unittest.TestCase):
+    def forward(self, codex_body):
+        """Run the agent's snippet against a fake codex and return its output and the number of calls."""
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
             subprocess.run(["git", "init", "-q", tmp], check=True)
-            codex = root / "codex"
+            codex, calls = Path(tmp) / "codex", Path(tmp) / "calls"
             codex.write_text(f"#!{rt.sys.executable}\nimport sys, pathlib\n"
-                             "pathlib.Path(sys.argv[sys.argv.index('-o')+1]).write_text(sys.argv[-1])")
+                             f"open({str(calls)!r}, 'a').write('x')\n"
+                             "report = pathlib.Path(sys.argv[sys.argv.index('-o')+1])\n" + codex_body)
             codex.chmod(0o700)
             env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], TMPDIR=tmp,
                        LLMFILES_DEADLINE="1000000000")
-            for agent in ("worker", "reviewer"):
-                doc = (rt.REPO / f"agents/codex-{agent}.md").read_text()
-                snippet = doc.split("```bash\n")[1].split("\n```")[0].replace("<repo path>", tmp)
-                snippet = snippet.replace("<brief>", "$(echo task)").replace("<mandate>", "$(echo task)")
-                output = subprocess.check_output(["bash", "-c", snippet], cwd=tmp, env=env, text=True)
-                self.assertIn("Hard deadline 2001-09-09T01:46:40+00:00", output)
-                self.assertIn("$(echo task)", output)
+            doc = (rt.REPO / "agents/codex-reviewer.md").read_text()
+            snippet = doc.split("```bash\n")[1].split("\n```")[0].replace("<repo path>", tmp)
+            snippet = snippet.replace("<mandate>", "$(echo task)")
+            output = subprocess.check_output(["bash", "-c", snippet], cwd=tmp, env=env, text=True)
+            return output, len(calls.read_text())
+
+    def test_uses_earlier_scheduled_deadline_and_literal_task(self):
+        output, calls = self.forward("report.write_text(sys.argv[-1])")
+        self.assertIn("Hard deadline 2001-09-09T01:46:40+00:00", output)
+        self.assertIn("$(echo task)", output)
+        self.assertNotIn("CODEX UNAVAILABLE", output)
+        self.assertEqual(calls, 1)
+
+    def test_a_failure_or_an_empty_report_is_unavailable_after_one_retry(self):
+        for body, code in (("sys.exit('usage limit reached')", 1), ("pass", 0)):
+            with self.subTest(body=body):
+                output, calls = self.forward(body)
+                self.assertTrue(output.startswith(f"CODEX UNAVAILABLE exit={code}"), output)
+                self.assertEqual(calls, 2)
+        self.assertIn("usage limit reached", self.forward("sys.exit('usage limit reached')")[0])
 
 
 class RenderPlist(unittest.TestCase):

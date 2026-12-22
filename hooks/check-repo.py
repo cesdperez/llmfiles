@@ -3,7 +3,6 @@
 frontmatter keys, Codex agent TOML, opencode agents and config, example JSON, and ~/llmfiles
 paths named in prose."""
 
-import fnmatch
 import json
 import re
 import subprocess
@@ -16,12 +15,9 @@ MODELS = {"opus", "sonnet", "fable", "haiku", "inherit"}
 EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 OPENCODE_MODEL = re.compile(rf"^[\w-]+/[\w.-]+(#({'|'.join(sorted(EFFORTS | {'none'}))}))?$")
 OPENCODE_MODES = {"subagent", "primary", "all"}
-OPENCODE_ONLY_AGENTS = {"conductor", "reviewer-flash", "worker-flash", "explore-flash",
-                        "codex-worker", "codex-reviewer"}
-OPENCODE_BUILTIN_AGENTS = {"build", "plan", "general", "explore"}
-# Only the conductor allows these again, so build, plan and general never pick one.
-CONDUCTOR_ONLY_SUBAGENTS = ("builder-*", "reviewer-flash", "worker-flash", "explore-flash")
-BUILDER_CONTRACT = "~/llmfiles/opencode/builder-contract.md"
+OPENCODE_ONLY_AGENTS = {"reviewer-opus"}
+# Gone from the repo, but transcripts.py still maps old sessions that name it to their command.
+RETIRED_PATHS = {"opencode/fullconduct.md"}
 # Claude Code ignores an unknown name in `disallowedTools`, so a misspelling silently keeps the tool.
 # Built-ins from https://code.claude.com/docs/en/tools-reference plus team tools and older names.
 KNOWN_TOOLS = {
@@ -172,53 +168,30 @@ def check_codex_agents():
 
 
 def check_opencode_agents():
-    claude_agents = {path.stem.lower() for path in tracked("agents/*.md")}
+    claude_agents = {path.stem.lower(): path for path in tracked("agents/*.md")}
     for path in tracked("opencode/agents/*.md"):
         keys = frontmatter(path)
         if keys is None:
             continue
         require(path, keys, "description", "mode", "model")
-        # Commands name agents by their Claude name, so each wrapper needs a Claude counterpart.
-        if path.stem.lower() not in claude_agents and not opencode_only(path.stem):
-            fail(path, f"has no Claude agent `agents/{path.stem}.md` of the same name")
         if keys.get("mode") and keys["mode"] not in OPENCODE_MODES:
             fail(path, f"mode `{keys['mode']}` is not one of {sorted(OPENCODE_MODES)}")
         if keys.get("model") and not OPENCODE_MODEL.match(keys["model"]):
             fail(path, f"model `{keys['model']}` is not provider/model#variant")
+        if path.stem in OPENCODE_ONLY_AGENTS:
+            continue
+        # Commands name agents by their Claude name, so each wrapper needs a Claude counterpart.
+        source = claude_agents.get(path.stem.lower())
+        if source is None:
+            fail(path, f"has no Claude agent `agents/{path.stem}.md` of the same name")
+        else:
+            check_opencode_pin(path, keys.get("model") or "", frontmatter(source) or {})
 
 
-def opencode_only(name):
-    return name in OPENCODE_ONLY_AGENTS or name.startswith("builder-")
-
-
-def check_builders():
-    builders = {path.stem: path for path in tracked("opencode/agents/builder-*.md")}
-    for path in builders.values():
-        if BUILDER_CONTRACT not in path.read_text():
-            fail(path, f"must tell the builder to read {BUILDER_CONTRACT}")
-    routing = ROOT / "opencode" / "builders.md"
-    text = "".join(path.read_text() for path in tracked("opencode/builders.md"))
-    routed = set(re.findall(r"`(builder-[\w-]+)`", text))
-    for name in sorted(builders.keys() - routed):
-        fail(routing, f"does not route to `{name}`")
-    agents = {path.stem for path in tracked("opencode/agents/*.md")}
-    escalation = text.split("## Escalation", 1)[1].split("\n## ", 1)[0] if "## Escalation" in text else ""
-    named = routed | set(re.findall(r"`([a-z][a-z-]*)`", escalation))
-    for name in sorted(named - agents):
-        fail(routing, f"names `{name}`, which has no opencode/agents/{name}.md")
-
-
-def check_conductor_subagents():
-    path = ROOT / "opencode" / "agents" / "conductor.md"
-    if not tracked("opencode/agents/conductor.md"):
-        return
-    agents = {agent.stem for agent in tracked("opencode/agents/*.md")}
-    allowed = re.findall(
-        r"action: subagent\s+resource: \"?([\w*-]+)\"?\s+effect: allow", path.read_text(),
-    )
-    for pattern in allowed:
-        if not fnmatch.filter(agents, pattern):
-            fail(path, f"allows subagent `{pattern}`, which matches no opencode/agents/*.md")
+def check_opencode_pin(path, model, claude):
+    expected = f"claude-agent/{claude.get('model')}#{claude.get('effort')}"
+    if model.startswith("claude-agent/") and model != expected:
+        fail(path, f"model `{model}` must repeat the Claude agent's pin, `{expected}`")
 
 
 def check_opencode_config():
@@ -238,26 +211,6 @@ def check_opencode_config():
     if not isinstance(instructions, list) or not all(isinstance(i, str) for i in instructions):
         fail(path, "`instructions` must be a list of paths")
     check_adapter_skill_denies(path, config.get("permissions"))
-    check_builder_deny(path, config.get("permissions"))
-    check_opencode_commands(path, config.get("commands", {}))
-
-
-def check_opencode_commands(path, commands):
-    if not isinstance(commands, dict):
-        fail(path, "`commands` must be an object")
-        return
-    agents = OPENCODE_BUILTIN_AGENTS | {agent.stem for agent in tracked("opencode/agents/*.md")}
-    # commands/ is linked into opencode too, so a same-named entry would replace the Claude command.
-    claude_commands = {command.stem for command in tracked("commands/*.md")}
-    for name, command in commands.items():
-        if not isinstance(command, dict) or not isinstance(command.get("template"), str):
-            fail(path, f"command `{name}` needs a string `template`")
-            continue
-        if name in claude_commands:
-            fail(path, f"command `{name}` would shadow commands/{name}.md")
-        agent = command.get("agent")
-        if agent is not None and agent not in agents:
-            fail(path, f"command `{name}` runs on agent `{agent}`, which has no opencode/agents/{agent}.md")
 
 
 def check_adapter_skill_denies(path, permissions):
@@ -274,13 +227,6 @@ def check_adapter_skill_denies(path, permissions):
         fail(path, f"denies skill `{name}`, which is not a Codex adapter in codex/skills/")
 
 
-def check_builder_deny(path, permissions):
-    for resource in CONDUCTOR_ONLY_SUBAGENTS:
-        rule = {"action": "subagent", "resource": resource, "effect": "deny"}
-        if not isinstance(permissions, list) or rule not in permissions:
-            fail(path, f"needs the global rule {json.dumps(rule)}")
-
-
 def check_json():
     for path in tracked("*.json"):
         try:
@@ -295,7 +241,7 @@ def check_references():
         # The match stops at `<` and `*`, so placeholders and globs check their parent directory.
         for ref in set(re.findall(r"~/llmfiles/([\w./-]+)", text)):
             ref = ref.rstrip(".")
-            if ref.split("/")[0] == "local":  # gitignored, absent from a fresh clone
+            if ref in RETIRED_PATHS or ref.split("/")[0] == "local":  # local/ is absent from a fresh clone
                 continue
             if not (ROOT / ref).exists():
                 fail(path, f"names ~/llmfiles/{ref}, which does not exist")
@@ -315,8 +261,6 @@ if __name__ == "__main__":
     check_commands()
     check_codex_agents()
     check_opencode_agents()
-    check_builders()
-    check_conductor_subagents()
     check_opencode_config()
     check_json()
     check_references()

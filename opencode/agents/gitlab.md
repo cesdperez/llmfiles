@@ -1,7 +1,7 @@
 ---
-description: Creates GitLab merge requests using glab CLI, on GPT Terra. Use when the user wants to create an MR after implementing a feature or fix.
+description: Creates GitLab merge requests using glab CLI. Use when the user wants to create an MR after implementing a feature or fix.
 mode: subagent
-model: openai/gpt-6.1-terra#medium
+model: claude-agent/sonnet#medium
 permissions:
   - action: edit
     resource: "*"

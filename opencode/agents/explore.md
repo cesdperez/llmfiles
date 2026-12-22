@@ -1,7 +1,7 @@
 ---
-description: Read-only search agent for broad fan-out searches across many files, directories, or naming conventions when only the conclusion is needed, on GPT Luna. Replaces the built-in explore.
+description: Read-only search agent for broad fan-out searches across many files, directories, or naming conventions when only the conclusion is needed. Replaces the built-in explore.
 mode: subagent
-model: openai/gpt-6-luna#medium
+model: claude-agent/sonnet#medium
 permissions:
   - action: edit
     resource: "*"
