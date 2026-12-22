@@ -175,6 +175,13 @@ is needed.
   checkout is gone, and settled Orca workers. It keeps anything it cannot
   prove is finished, and logs every action to `~/.cache/orcacleanup/log.jsonl`. Its tests
   are in `scripts/tests/`: `python3 -m unittest discover scripts/tests`.
+- `scrub-secrets.py`, used by `/scrubsecrets`: finds plaintext credentials in shell and REPL
+  histories, agent transcripts, agent databases and config files. With `--apply` it overwrites
+  the copies in histories, transcripts and databases in place, with text of the same length, and
+  deletes closed Codex sessions. It only lists credential files, skips what the user's
+  `Read(...)` deny rules cover, and prints Markdown rather than JSON, so no model rewords the
+  counts. Values reach child processes through pipes only. It needs `rg`. Its tests are in
+  `scripts/tests/`.
 - `claude-usage.py`, `fullsend-stages.py` and `session-friction.py`, used by `/tunesetup`, read
   Claude Code transcripts under `~/.claude/projects` for a period in days. They stream each
   file, because a week of transcripts runs to gigabytes, and share `transcripts.py`.
