@@ -98,6 +98,10 @@ class ComposeVerdict(unittest.TestCase):
         project = {"name": "stack", "working_dir": "/s", "config_files": ["/s/compose.yaml", "/gone/override.yaml"]}
         self.assertEqual(oc.compose_verdict(project, {"stack"}, set(), {"/s", "/s/compose.yaml"}.__contains__), "repair")
 
+    def test_project_without_working_dir_label_is_left_alone(self):
+        project = {"name": "supabase-stack", "working_dir": "", "config_files": []}
+        self.assertIsNone(oc.compose_verdict(project, set(), set(), set().__contains__))
+
     def test_project_of_live_checkout_is_left_alone(self):
         project = {"name": "app", "working_dir": "/repo", "config_files": ["/repo/compose.yaml"]}
         self.assertIsNone(oc.compose_verdict(project, set(), set(), {"/repo", "/repo/compose.yaml"}.__contains__))

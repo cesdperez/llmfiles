@@ -95,6 +95,9 @@ def compose_verdict(unit, kept_projects, removed_roots, exists):
             return "repair"
         return None
     workdir = unit["working_dir"]
+    # Tools like the Supabase CLI set the project label but no working_dir: no checkout to prove gone.
+    if not workdir:
+        return None
     if not exists(workdir) or any(inside(workdir, root) for root in removed_roots):
         return "down"
     return None
