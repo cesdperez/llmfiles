@@ -14,13 +14,15 @@ All requests need a Bearer token. For management APIs the token **must** include
 urn:zitadel:iam:org:project:id:zitadel:aud
 ```
 
-**PAT (simplest):** `Authorization: Bearer $PAT`
+**PAT (simplest):** put it in `TOKEN` and call the API through this helper. The token reaches curl on stdin, so it never shows in the process list. Define the helper in the same Bash call that uses it.
+
+```bash
+zapi() { printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | curl -sS -K - -H "Content-Type: application/json" "$@"; }
+```
 
 **Client Credentials:**
 ```bash
-curl -X POST "$DOMAIN/oauth/v2/token" \
-  -H "Authorization: Basic $(echo -n '$CLIENT_ID:$CLIENT_SECRET' | base64)" \
-  -H "Content-Type: application/x-www-form-urlencoded" \
+printf 'user = "%s:%s"\n' "$CLIENT_ID" "$CLIENT_SECRET" | curl -sS -K - -X POST "$DOMAIN/oauth/v2/token" \
   -d "grant_type=client_credentials&scope=openid+urn:zitadel:iam:org:project:id:zitadel:aud"
 ```
 
@@ -39,83 +41,70 @@ Instance (root)
 
 ```bash
 # Create human user
-curl -X POST "$DOMAIN/v2/users/new" -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"human": {"profile": {"givenName": "Jane", "familyName": "Doe"}, "email": {"email": "jane@example.com", "isEmailVerified": true}}}'
+zapi -X POST "$DOMAIN/v2/users/new" \
+  -d '{"organizationId": "'"$ORG_ID"'", "human": {"profile": {"givenName": "Jane", "familyName": "Doe"}, "email": {"email": "jane@example.com", "isVerified": true}}}'
 
 # Create machine/service account
-curl -X POST "$DOMAIN/v2/users/new" -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"machine": {"name": "my-service", "description": "Backend service"}}'
+zapi -X POST "$DOMAIN/v2/users/new" \
+  -d '{"organizationId": "'"$ORG_ID"'", "machine": {"name": "my-service", "description": "Backend service"}}'
 
 # Search users
-curl -X POST "$DOMAIN/v2/users:search" -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"query": {"limit": 100}, "queries": [{"userNameQuery": {"userName": "jane%"}}]}'
+zapi -X POST "$DOMAIN/v2/users" \
+  -d '{"query": {"limit": 100}, "queries": [{"userNameQuery": {"userName": "jane", "method": "TEXT_QUERY_METHOD_STARTS_WITH"}}]}'
 
 # Get user by ID
-curl "$DOMAIN/v2/users/$USER_ID" -H "Authorization: Bearer $TOKEN"
+zapi "$DOMAIN/v2/users/$USER_ID"
 
 # Delete user
-curl -X DELETE "$DOMAIN/v2/users/$USER_ID" -H "Authorization: Bearer $TOKEN"
+zapi -X DELETE "$DOMAIN/v2/users/$USER_ID"
 ```
 
 ## Organizations
 
 ```bash
-# List orgs (admin API)
-curl -X POST "$DOMAIN/admin/v1/orgs:search" -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" -d '{"query": {"limit": 100}}'
+# List orgs
+zapi -X POST "$DOMAIN/v2/organizations/_search" -d '{"query": {"limit": 100}}'
 
 # Create org
-curl -X POST "$DOMAIN/admin/v1/orgs" -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"name": "My Org"}'
+zapi -X POST "$DOMAIN/v2/organizations" -d '{"name": "My Org"}'
 
 # Get org
-curl "$DOMAIN/management/v1/orgs/$ORG_ID" -H "Authorization: Bearer $TOKEN"
+zapi "$DOMAIN/admin/v1/orgs/$ORG_ID"
 ```
 
 ## Projects
 
 ```bash
 # Create project (scoped to org via header)
-curl -X POST "$DOMAIN/management/v1/projects" \
-  -H "Authorization: Bearer $TOKEN" \
+zapi -X POST "$DOMAIN/management/v1/projects" \
   -H "x-zitadel-orgid: $ORG_ID" \
-  -H "Content-Type: application/json" \
   -d '{"name": "My Project"}'
 
 # Add role to project
-curl -X POST "$DOMAIN/management/v1/projects/$PROJECT_ID/roles" \
-  -H "Authorization: Bearer $TOKEN" \
+zapi -X POST "$DOMAIN/management/v1/projects/$PROJECT_ID/roles" \
   -H "x-zitadel-orgid: $ORG_ID" \
-  -H "Content-Type: application/json" \
   -d '{"roleKey": "admin", "displayName": "Admin"}'
 
-# Assign role to user
-curl -X POST "$DOMAIN/v2/organizations/$ORG_ID/authorizations" \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"userId": "$USER_ID", "projectId": "$PROJECT_ID", "roles": ["admin"]}'
+# Assign role to user. This v2 service has no REST path, so call the method by its full name
+zapi -X POST "$DOMAIN/zitadel.authorization.v2.AuthorizationService/CreateAuthorization" \
+  -d '{"userId": "'"$USER_ID"'", "projectId": "'"$PROJECT_ID"'", "organizationId": "'"$ORG_ID"'", "roleKeys": ["admin"]}'
 ```
 
 ## Instance / Root Config
 
 ```bash
 # Get instance settings
-curl "$DOMAIN/admin/v1/settings" -H "Authorization: Bearer $TOKEN"
+zapi "$DOMAIN/v2/settings"
 
 # Set default org
-curl -X PUT "$DOMAIN/admin/v1/orgs/default" -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" -d '{"orgId": "$ORG_ID"}'
+zapi -X PUT "$DOMAIN/admin/v1/orgs/default/$ORG_ID"
 
 # List instance admins
-curl "$DOMAIN/admin/v1/members" -H "Authorization: Bearer $TOKEN"
+zapi -X POST "$DOMAIN/admin/v1/members/_search" -d '{}'
 
 # Add instance admin
-curl -X POST "$DOMAIN/admin/v1/members" -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" -d '{"userId": "$USER_ID", "roles": ["IAM_OWNER"]}'
+zapi -X POST "$DOMAIN/admin/v1/members" \
+  -d '{"userId": "'"$USER_ID"'", "roles": ["IAM_OWNER"]}'
 ```
 
 ## Pitfalls

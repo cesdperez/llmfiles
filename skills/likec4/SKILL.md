@@ -35,8 +35,8 @@ specification {
   tag deprecated { color red }
   tag critical
   tag v2
-  color primary #3B82F6
-  color muted #9CA3AF
+  color brand #3B82F6     // built-in names such as primary and muted are reserved
+  color faded #9CA3AF
 }
 ```
 
@@ -50,8 +50,8 @@ model {
   system cloud 'Cloud Platform' {
     description 'Main platform'
     service api 'API Gateway' {
+      #critical              // tags come before properties
       technology 'Node.js'
-      #critical
     }
     service orders 'Order Service' {
       component handler 'Order Handler'
@@ -69,8 +69,8 @@ model {
   customer -> cloud.api 'places orders'
   cloud.api -> cloud.orders 'routes requests'
   cloud.orders -> stripe 'processes payments' {
+    #critical
     technology 'HTTPS'
-    #async
   }
 }
 ```
@@ -104,7 +104,7 @@ views {
 
   view of cloud {
     include *
-    exclude external
+    exclude element.kind = external
   }
 }
 ```
@@ -127,5 +127,5 @@ Read `~/llmfiles/skills/likec4/references/cli.md` when exporting to Mermaid, Pla
 2. **Deep nesting (>3-4 levels)** - Becomes hard to visualize; flatten when possible
 3. **Missing descriptions** - Elements without descriptions are unclear in large diagrams
 4. **Duplicate element names** - Same-level siblings must have unique names
-5. **Predicate order** - Excludes only affect already-included elements; `include *` then `exclude deprecated`
+5. **Predicate order** - Excludes only affect already-included elements; `include *` then `exclude element.tag = #deprecated`
 6. **Forgetting `with` for overrides** - Properties in views require `with { }` block

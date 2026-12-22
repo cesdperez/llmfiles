@@ -9,17 +9,10 @@ CLI-only workflow for connecting to Supabase projects and running queries. No MC
 server required. For *building app code* against Supabase (Auth, Edge Functions,
 client libs), prefer the official skills instead (see Related resources).
 
-## Local Setup
-- Version: 2.109.1 (stable channel, via `supabase/tap`)
-- Install path: `/opt/homebrew/bin/supabase`
-- Upgrade: `brew upgrade supabase`
-- Auth token stored globally after `supabase login` (persists across directories)
+## Setup
 
-## Your Context
-- Account is already authenticated (`supabase login` done).
-- Known project: **Sleepscore app**: ref `rsthwlwnsudfgpjjpuxv`, Postgres 17.6,
-  region `eu-central-1`, org `kzaiqmmlpzlyghkrfhyj`.
-- List current projects anytime: `supabase projects list`
+- Check `command -v supabase` first. The Homebrew package comes from the `supabase/tap` tap. Upgrade steps are in `~/llmfiles/shared/agentic-clis.md`.
+- Read `~/llmfiles/local/supabase.md`, if it exists, for the known projects and their refs. Otherwise list them with `supabase projects list`.
 
 ## Core Workflow: connect + query (CLI only)
 
@@ -35,7 +28,7 @@ supabase projects list
 supabase projects list --output-format json   # machine-readable
 
 # 3. Link a project to the current directory (creates supabase/.temp/project-ref)
-supabase link --project-ref rsthwlwnsudfgpjjpuxv
+supabase link --project-ref <ref>
 
 # 4. Run SQL against the linked remote DB via Management API
 supabase db query --linked "select now();"
@@ -117,20 +110,6 @@ supabase db dump --linked --role-only -f roles.sql # roles/grants
 - Writes (INSERT/UPDATE/DELETE/DDL) via `db query` run for real against the target.
   Double-check you're pointed at the intended env before mutating. Prefer migrations
   (`supabase migration`) for schema changes you want tracked.
-
-## Quick Reference
-```bash
-supabase login                                     # authenticate
-supabase projects list                             # list projects + refs
-supabase link --project-ref <ref>                  # link current dir
-supabase db query --linked "<sql>"                 # run SQL (remote, via Mgmt API)
-supabase db query --linked -f file.sql             # run SQL file
-supabase db query --db-url "<url>" "<sql>"          # run SQL (connection string)
-supabase db query --local "<sql>"                  # run SQL (local stack)
-supabase inspect db table-stats --linked           # DB diagnostics
-supabase db advisors --linked                      # security/perf advisors
-supabase db dump --linked -f schema.sql            # dump schema
-```
 
 ## Related resources (for app-building, not covered here)
 - Official agent skills: `github.com/supabase/agent-skills`

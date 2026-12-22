@@ -11,7 +11,6 @@ include cloud.*              // Direct children of cloud
 include cloud.**             // All descendants
 include cloud._              // Children with visible relationships
 
-exclude deprecated
 include element.kind = service
 exclude element.tag = #deprecated
 ```
@@ -42,12 +41,11 @@ views {
 
     style * { color muted }
     style cloud.* { color primary }
-    style external { color gray }
+    style element.kind = external { color gray }
     style element.tag = #deprecated { color red }
 
-    // Relationship styling
-    style -> { line dashed }
-    style api -> * { color green }
+    // Relationships are styled in the include that adds them, not with `style`
+    include cloud.api -> cloud.orders with { line dashed }
   }
 }
 ```
@@ -105,8 +103,8 @@ view base {
 }
 
 view extended extends base {
-  include external
-  exclude deprecated
+  include element.kind = external
+  exclude element.tag = #deprecated
 }
 ```
 
@@ -145,7 +143,7 @@ global {
     exclude element.tag = #deprecated
   }
 
-  style warning {
+  style warning element.tag = #critical {
     color amber
     border dashed
   }
@@ -153,8 +151,8 @@ global {
 
 views {
   view services {
-    apply microservices
-    apply warning to element.tag = #critical
+    global predicate microservices
+    global style warning
   }
 }
 ```

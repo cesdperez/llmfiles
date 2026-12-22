@@ -60,7 +60,7 @@ its companion skill exists.
 | CLI | CLI upgrade when installed | Companion skill and refresh |
 | --- | --- | --- |
 | `playwright-cli` | Same Homebrew-node install and wrapper as `cf`: `/opt/homebrew/opt/node/bin/npm install -g @playwright/cli@latest` | Microsoft's [official skill and references](https://github.com/microsoft/playwright-cli/tree/main/skills/playwright-cli) are managed outside this repo. Refresh with `npx --yes skills@latest update playwright-cli -g -y` alongside a CLI upgrade |
-| `supabase` | For the Homebrew installation recorded by the skill: `brew upgrade supabase`; verify the actual owner first | [Local operational skill](../skills/supabase/SKILL.md). Review against [CLI documentation](https://supabase.com/docs/reference/cli/introduction) after a CLI upgrade. The official `supabase/agent-skills` app-building skills serve a different scope and do not replace this operational skill |
+| `supabase` | For a Homebrew installation: `brew upgrade supabase`; verify the actual owner first | [Local operational skill](../skills/supabase/SKILL.md). Review against [CLI documentation](https://supabase.com/docs/reference/cli/introduction) after a CLI upgrade. The official `supabase/agent-skills` app-building skills serve a different scope and do not replace this operational skill |
 | `likec4` | For a global npm installation: `npm install -g likec4@latest`; project-local versions stay with their project | [Local DSL skill](../skills/likec4/SKILL.md). Review against [LikeC4 CLI docs](https://likec4.dev/tooling/cli/) and its [official DSL skill](https://github.com/likec4/likec4/tree/main/skills/likec4-dsl) after a CLI upgrade; preserve local conventions |
 
 ### Restore the managed Playwright skill

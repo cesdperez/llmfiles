@@ -280,6 +280,7 @@ Employer-specific values stay out of this public repo. `local/` is gitignored, a
 - `dailyworkrecap-style.md`: the sample post and team-specific gotchas for `/dailyworkrecap`.
 - `meta-hub-verify.md`: how `/fullsend` runs the hub's shared local stack on a worktree.
 - `routines.json`: [routine schedules](#scheduled-routines), plus models and spend caps for Claude jobs.
+- `supabase.md`: the Supabase projects and refs the `supabase` skill works on.
 - `orcacleanup.json`: the Compose projects, paths and branch globs `/orcacleanup` never touches.
 - `tunesetup/ledger.md`: the fields of `local/tunesetup/ledger.jsonl`, the tuning ledger.
   `/tunesetup` and `/whichmodels` read it for why each setup change was made, the metric it

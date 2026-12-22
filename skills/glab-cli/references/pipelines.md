@@ -12,28 +12,27 @@ glab ci cancel                            # Cancel running pipeline
 glab ci lint                              # Validate .gitlab-ci.yml
 ```
 
-## Polling Status
+## Waiting for a Pipeline
 
-`glab ci status` returns a snapshot by default. `--live` streams until the pipeline
-ends, and `--wait` blocks until completion. Keep `--live=false` explicit when polling
-from a script. The text output ends with `Pipeline state: <state>`:
+Wait with the script below, run in the background. A foreground wait dies at the Bash
+tool's 10-minute limit.
 
 ```bash
-for i in $(seq 1 60); do
-  case "$(glab ci status --live=false 2>/dev/null | awk '/Pipeline state:/{print $3}')" in
-    success|failed|canceled) break;;
-  esac
-  sleep 20
-done
-glab ci status --live=false | tail -25
+python3 ~/llmfiles/scripts/pipeline-wait.py -C <checkout> --mr <iid>       # an MR's pipeline
+python3 ~/llmfiles/scripts/pipeline-wait.py -C <checkout> --ref <branch>   # a branch's pipeline
 ```
 
+It exits when the pipeline of the checkout's HEAD settles. Its docstring owns the exit codes
+and the other flags.
+
+## Status Snapshots
+
+`glab ci status --live=false` returns a snapshot that ends with `Pipeline state: <state>`.
 For structured snapshots, use `glab ci status --output json`, optionally with
 `--jq`. JSON output cannot combine with `--live`, `--wait`, or `--compact`.
 
-Bound the loop. `glab ci status` fails outside a git repo (and on any auth or network
-error), which prints nothing, matches no state, and turns an `until` into an infinite
-spin. The failure mode is a hung command, not an error.
+`glab ci status` fails outside a git repo and on any auth or network error, and prints no
+state. Treat empty output as an error, not as a pipeline still running.
 
 ## Reading Failures
 

@@ -32,8 +32,8 @@ Athlete ID shortcut: use 0 or $INTERVALS_ATHLETE_ID
 # Always source env vars first
 source ~/.zshrc
 
-# Base curl pattern
-curl -s -u "API_KEY:$INTERVALS_API_KEY" \
+# Base curl pattern. The key goes in on stdin, so it never shows in the process list
+printf 'user = "API_KEY:%s"\n' "$INTERVALS_API_KEY" | curl -s -K - \
   "https://intervals.icu/api/v1/athlete/$INTERVALS_ATHLETE_ID/..."
 ```
 
@@ -50,7 +50,7 @@ No `/stats` or `/totals` endpoint exists (both 404). Aggregate the activities li
 
 ```bash
 source ~/.zshrc
-curl -s -u "API_KEY:$INTERVALS_API_KEY" \
+printf 'user = "API_KEY:%s"\n' "$INTERVALS_API_KEY" | curl -s -K - \
   "https://intervals.icu/api/v1/athlete/$INTERVALS_ATHLETE_ID/activities?oldest=$(date +%Y)-01-01&newest=$(date +%Y-%m-%d)" \
   | jq '[.[] | select(.type == "Ride" or .type == "VirtualRide")] |
     { count: length,
@@ -63,7 +63,7 @@ curl -s -u "API_KEY:$INTERVALS_API_KEY" \
 
 ```bash
 source ~/.zshrc
-curl -s -u "API_KEY:$INTERVALS_API_KEY" \
+printf 'user = "API_KEY:%s"\n' "$INTERVALS_API_KEY" | curl -s -K - \
   "https://intervals.icu/api/v1/athlete/$INTERVALS_ATHLETE_ID/wellness/$(date +%Y-%m-%d)" \
   | jq '{ date: .id, ctl, atl, tsb: (.ctl - .atl), ramp_rate: .rampRate }'
 ```
@@ -74,7 +74,7 @@ TSB has no field. Compute `ctl - atl` (positive = fresh, negative = fatigued).
 
 ```bash
 source ~/.zshrc
-curl -s -u "API_KEY:$INTERVALS_API_KEY" \
+printf 'user = "API_KEY:%s"\n' "$INTERVALS_API_KEY" | curl -s -K - \
   "https://intervals.icu/api/v1/athlete/$INTERVALS_ATHLETE_ID/activities?oldest=2026-05-01&newest=2026-05-26&limit=50" \
   > /tmp/activities.json
 
@@ -93,7 +93,7 @@ jq '[.[] | {
 
 ```bash
 source ~/.zshrc
-curl -s -u "API_KEY:$INTERVALS_API_KEY" \
+printf 'user = "API_KEY:%s"\n' "$INTERVALS_API_KEY" | curl -s -K - \
   "https://intervals.icu/api/v1/athlete/$INTERVALS_ATHLETE_ID/events?oldest=$(date +%Y-%m-%d)&newest=$(date -v+1y +%Y-%m-%d)" \
   | jq '[.[] | select(.category | startswith("RACE"))] | sort_by(.start_date_local) | first |
     { name: .name, date: .start_date_local, type: .type, description: .description }'

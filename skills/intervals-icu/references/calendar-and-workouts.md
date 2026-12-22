@@ -37,8 +37,7 @@ DELETE /api/v1/athlete/{id}/events?oldest=YYYY-MM-DD&newest=YYYY-MM-DD
 
 ```bash
 source ~/.zshrc
-curl -s --http1.1 -X POST \
-  -u "API_KEY:$INTERVALS_API_KEY" \
+printf 'user = "API_KEY:%s"\n' "$INTERVALS_API_KEY" | curl -s -K - --http1.1 -X POST \
   -H "Content-Type: application/json" \
   --data-binary @/tmp/event.json \
   "https://intervals.icu/api/v1/athlete/$INTERVALS_ATHLETE_ID/events?upsertOnUid=false"

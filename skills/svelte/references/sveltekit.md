@@ -85,10 +85,16 @@ export const actions: Actions = {
 
     // Process form...
     redirect(303, '/success');
-  },
+  }
+};
+```
 
-  // Named action: action="?/login"
-  login: async ({ request }) => { /* ... */ }
+A page has either one `default` action or named actions, never both. For named actions, make each name a key and post to it with `action="?/login"`:
+
+```typescript
+export const actions: Actions = {
+  login: async ({ request }) => { /* ... */ },
+  register: async ({ request }) => { /* ... */ }
 };
 ```
 
