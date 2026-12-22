@@ -20,8 +20,8 @@ Parse `$ARGUMENTS` (all optional, any order):
   - `branch`: analyze only this branch's changes against the base.
   - `codebase`: analyze all files.
 - **depth**: `low` | `medium` (default) | `high` | `max`.
-  - `low` / `medium`: fewer, high-confidence findings only, threshold 5.
-  - `high` / `max`: broader coverage, may include lower-confidence findings, threshold 4.
+  - `low` / `medium`: threshold 5.
+  - `high` / `max`: threshold 4.
   - `max` or an explicit exhaustive request uses exhaustive staffing.
 - **`--only a,b,...`**: run only the listed lenses.
 - **`--skip a,b,...`**: run all default lenses except the listed ones.
@@ -80,8 +80,7 @@ blast-radius check on uncommitted work.
    one check that would settle each, including in a combined review.
 
 5. **Synthesize** per the shared rules. Merge duplicates across lenses and keep findings at or
-   above the threshold for the chosen depth. At `low` and `medium`, additionally drop anything
-   below high confidence, except an unconfirmed finding, which stays with its check.
+   above the threshold for the chosen depth.
 
 6. **Report** in the [output format](#output-format), or the
    [compact output](#compact-output) with `--compact`. Group survivors by lens, most
