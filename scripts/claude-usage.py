@@ -23,13 +23,15 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import transcripts as tr  # noqa: E402
 
-PRICES_CHECKED = "2026-11-25"
+PRICES_CHECKED = "2026-12-22"
 # $/MTok: input, output, cache read, 5m cache write, 1h cache write.
 PRICES = {
     "claude-fable-5-2": (8.0, 40.0, 0.20, 10.0, 16.0),
     "claude-fable-5-1": (10.0, 50.0, 0.25, 12.5, 20.0),
+    "claude-opus-5-6": (4.0, 20.0, 0.20, 5.0, 8.0),
     "claude-opus-5-5": (4.0, 20.0, 0.20, 5.0, 8.0),
     "claude-opus-5": (5.0, 25.0, 0.50, 6.25, 10.0),
+    "claude-sonnet-5-6": (2.0, 10.0, 0.10, 2.5, 4.0),
     "claude-sonnet-5-5": (2.0, 10.0, 0.10, 2.5, 4.0),
     "claude-sonnet-5": (2.0, 10.0, 0.20, 2.5, 4.0),
     "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125, 0.20),
