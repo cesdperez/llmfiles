@@ -5,10 +5,10 @@ Usage: session-friction.py [--days 14] [--root ~/.claude/projects] [--command NA
        session-friction.py --session <id prefix> [--root ...]
 
 Emits JSON on stdout. Per session: the human messages after the first (corrections, nudges,
-interrupts), each subagent's brief and report cut short with its review findings, review tables
-with the findings that survived, review pushback and rework signals in what the human typed, and
-tool errors. Across
-sessions: tool errors by category with counts and an example, and secrets found, named by session,
+interrupts), each subagent's brief and report cut short with its review findings, the review
+results a run reported or wrote to its ledger, review pushback in what the human typed, rework
+signals there and in the ledger and Orca card, and tool errors. A finding can show up in both a
+report and the ledger, so count one `source` at a time. Across sessions: tool errors by category with counts and an example, and secrets found, named by session,
 date and kind, never by value. Secrets are redacted from every extract. `outside_commands` lists the
 interactive sessions that ran no command by first prompt, with their follow-up redirects, and
 `retyped_phrases` the phrases typed in several interactive sessions, commands or not. `--session`
@@ -26,11 +26,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import review_notes  # noqa: E402
 import routines  # noqa: E402
 import transcripts as tr  # noqa: E402
 
 MAX_HUMANS = 40
 MAX_SNIPPETS = 5
+MAX_REWORK = 20
 MIN_PHRASE_SESSIONS = 4
 PHRASE_WORDS = range(2, 6)
 # Long pastes (logs, diffs) would flood the phrase counts with text nobody typed twice.
@@ -53,6 +55,9 @@ REDIRECTS = [
     ("still broken", re.compile(r"still (not|broken|fail|the same|getting)|not working|(doesn|didn)'?t work|same (error|issue)", re.I)),
     ("scope", re.compile(r"\binstead\b|not what|i (meant|said)|^(only|just)(\s*,|\s+(do|use|change|fix|keep|run|make|add"
                          r"|remove|update|edit|touch|look|check|the)\b)", re.I)),
+    ("plain text for others", re.compile(
+        r"(?=.*plainenglish).*\b(slack|channel|thread|dm|draft|send|post|message|repl(y|ies)|comments?|tickets?|issues?|epic|jira|MR|PR"
+        r"|description|slides?|report|docs?|artifact|confluence|page|email|rewrite|curate)\b", re.I | re.S)),
     ("plainer", re.compile(r"plainenglish|didn'?t understand|too (long|verbose|dense)|shorter|more concise|simpler", re.I)),
 ]
 SLASH_COMMAND = ("<command-name>", "<command-message>")
@@ -183,6 +188,8 @@ class MainExtract:
             for b in content:
                 if isinstance(b, dict) and b.get("type") == "text":
                     self.assistant_text(b.get("text", ""))
+                elif isinstance(b, dict) and b.get("type") == "tool_use" and isinstance(b.get("input"), dict):
+                    self.tool_input(b["input"])
 
     def user_text(self, text, at):
         kind = classify_human(text)
@@ -214,13 +221,27 @@ class MainExtract:
             rows = TABLE_ROW_RE.findall(text)
             i = text.lower().find("### summary")
             tail = text[i:] if i >= 0 else text[-400:]
-            self.tables.append({"kept": [{"score": float(s), "lens": lens} for s, lens in rows],
+            self.tables.append({"source": "report", "kept": [{"score": float(s), "lens": lens} for s, lens in rows],
                                 "summary": clip(tail, 2 * self.clip_n)})
+        else:
+            self.add_review(text, "report")
+
+    def tool_input(self, inp):
+        self.add_review(review_notes.ledger_text(inp), "ledger")
+        self.rework += [clip(line, self.clip_n) for line in review_notes.rework(inp)]
+
+    def add_review(self, text, source):
+        found = review_notes.review(text, source)
+        if found:
+            found["summary"] = clip(found["summary"], self.clip_n)
+            # A run that rewrites its whole ledger repeats the findings already in it.
+            if found not in self.tables:
+                self.tables.append(found)
 
     def result(self):
         return {"dispatched": self.head.dispatched, "humans": self.humans, "interrupts": self.interrupts,
                 "review_tables": self.tables, "review_pushback": self.pushback[:MAX_SNIPPETS],
-                "rework": self.rework[:MAX_SNIPPETS]}
+                "rework": self.rework[:MAX_REWORK]}
 
 
 class SubagentExtract:

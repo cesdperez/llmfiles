@@ -136,7 +136,107 @@ class Extracts(unittest.TestCase):
         table = "| # | Score | Lens | Finding |\n|---|---|---|---|\n| 1 | 8/10 | correctness | x |\n| 2 | 7/10 | test-health | y |"
         write_jsonl(self.root / PROJECT / "s1.jsonl", [slash("locallensedreview", 60), text("m1", 50, table)])
         tables = self.only_session()["review_tables"]
+        self.assertEqual(tables[0]["source"], "report")
         self.assertEqual(tables[0]["kept"], [{"score": 8.0, "lens": "correctness"}, {"score": 7.0, "lens": "test-health"}])
+
+    def session_running(self, *commands, tool="Bash", key="command"):
+        write_jsonl(self.root / PROJECT / "s1.jsonl", [slash("fullsend", 60)] + [
+            assistant(f"m{i}", 50 - i, content=[tool_use(f"t{i}", tool, **{key: c})]) for i, c in enumerate(commands)])
+        return self.only_session()
+
+    def test_a_compact_report_gives_its_findings_and_lens_counts(self):
+        write_jsonl(self.root / PROJECT / "s1.jsonl", [slash("fullsend", 60), text("m1", 50, """Review complete:
+
+```
+[7/10] correctness | src/cart.ts:42 : The last item is skipped. Use `< len`.
+- [5/10] test-health | `cart.test.ts:9`: unconfirmed: the mock may hide the query. Check: run it unmocked.
+correctness: 1 findings
+test-health: 1 findings (1 unconfirmed) | security: none
+reuse: partial (the shared package was not read)
+```""")])
+        self.assertEqual(self.only_session()["review_tables"], [{
+            "source": "report",
+            "kept": [{"score": 7.0, "lens": "correctness"}, {"score": 5.0, "lens": "test-health", "unconfirmed": True}],
+            "lenses": {"correctness": 1, "test-health": 1, "security": 0, "reuse": None}, "summary": ""}])
+
+    def test_a_score_in_passing_prose_is_not_a_finding(self):
+        write_jsonl(self.root / PROJECT / "s1.jsonl", [slash("fullsend", 60), text(
+            "m1", 50, "The rule lenses found one 5/10 code-standards point, below the bar. Security: no findings yet.")])
+        self.assertEqual(self.only_session()["review_tables"], [])
+
+    def test_findings_are_read_from_what_a_run_writes_to_its_ledger(self):
+        s = self.session_running("""cat >> "$(git rev-parse --git-dir)/fullsend-ledger.md" <<'EOF'
+## Review findings
+Fix round:
+- [6] correctness cart.ts:42 last item skipped
+- 7/10 test-health | cart.test.ts:9 : asserts nothing
+- code-standards 5/10 (below bar): stale comment
+- security: none; reuse: none
+EOF""")
+        self.assertEqual([(t["source"], t["kept"], t["lenses"]) for t in s["review_tables"]], [
+            ("ledger", [{"score": 6.0, "lens": "correctness"}, {"score": 7.0, "lens": "test-health"},
+                        {"score": 5.0, "lens": "code-standards"}], {"security": 0, "reuse": 0})])
+
+    def test_a_ledger_named_by_a_variable_or_edited_in_place_is_read(self):
+        s = self.session_running("L=$(git rev-parse --git-dir)/fullsend-ledger.md; cat >> \"$L\" <<EOF\n[6/10] reuse a.ts:1 x\nEOF")
+        self.assertEqual(s["review_tables"][0]["kept"], [{"score": 6.0, "lens": "reuse"}])
+        write_jsonl(self.root / PROJECT / "s1.jsonl", [slash("fullsend", 60), assistant("m1", 50, content=[
+            tool_use("t1", "Write", file_path="/r/.git/fullsend-ledger.md", content="[8/10] security a.ts:1 x"),
+            tool_use("t2", "Edit", file_path="/r/.git/fullsend-ledger.md", old_string="a", new_string="[5/10] reuse a.ts:1 x"),
+            tool_use("t3", "Write", file_path="/r/test/recap.test.ts", content="[9/10] security x")])])
+        self.assertEqual([t["kept"][0]["score"] for t in self.only_session()["review_tables"]], [8.0, 5.0])
+
+    def test_a_brief_written_beside_the_ledger_is_not_a_finding(self):
+        s = self.session_running("""L=.git/fullsend-ledger.md
+cat > /tmp/review/brief.md <<'EOF'
+Report as [7/10] correctness | file:line. Fix round: none planned.
+EOF
+echo "Stage: 3 review" >> $L""")
+        self.assertEqual((s["review_tables"], s["rework"]), ([], []))
+
+    def test_a_review_the_ledger_records_as_clean_is_kept_without_findings(self):
+        for line in ["Review: in-session, no findings at the bar", "MR 3. Review clean, tests green", "Review: all lenses none."]:
+            s = self.session_running(f'echo "{line}" >> .git/fullsend-ledger.md')
+            self.assertEqual([(t["source"], t["kept"], t["summary"]) for t in s["review_tables"]], [("ledger", [], line)])
+
+    def test_a_ledger_finding_without_a_lens_is_kept_when_it_names_a_file(self):
+        s = self.session_running("""cat >> $(git rev-parse --git-dir)/fullsend-ledger.md <<'E'
+1. [7] src/cart.ts:42 last item skipped
+- [5] README.md:9 stale count
+- [2] pick a name for the flag
+E""")
+        self.assertEqual(s["review_tables"][0]["kept"], [{"score": 7.0, "lens": None}, {"score": 5.0, "lens": None}])
+
+    def test_a_ledger_written_from_code_mode_is_read(self):
+        s = self.session_running("await write(dir + '/fullsend-ledger.md', `## Review\n- [6/10] reuse a.ts:1 x\n`);\n"
+                                 "await $`echo \"Pipeline 12 failed: lint\" >> ${dir}/fullsend-ledger.md`", tool="REPL", key="code")
+        self.assertEqual(s["review_tables"][0]["kept"], [{"score": 6.0, "lens": "reuse"}])
+        self.assertEqual(s["rework"], ["ledger: Pipeline 12 failed: lint"])
+
+    def test_a_missing_review_bot_or_a_jira_status_is_not_a_review_result(self):
+        s = self.session_running('echo "Review bot: none configured" >> .git/fullsend-ledger.md',
+                                 'echo "Jira: In Review. Reviewers: none" >> .git/fullsend-ledger.md')
+        self.assertEqual(s["review_tables"], [])
+
+    def test_rework_is_read_from_the_ledger_and_the_card(self):
+        s = self.session_running(
+            'printf "## Fix round done: 2 commits\n" >> .git/fullsend-ledger.md',
+            "cat >> .git/fullsend-ledger.md <<'EOF'\nVerify Fail found and fixed: the total was stale\nPipeline 123 FAILED unit-tests\nAC2 Fail: no toast\nEOF",
+            'orca worktree set --worktree current --comment "4/8 verify: fix round" --json')
+        self.assertEqual(len(s["rework"]), 5)
+        self.assertTrue(s["rework"][0].startswith("ledger: "))
+        self.assertEqual(s["rework"][-1], "card: 4/8 verify: fix round")
+
+    def test_planned_work_in_the_ledger_is_not_rework(self):
+        s = self.session_running("""cat > .git/fullsend-ledger.md <<'EOF'
+1. A failed save keeps the editor open.
+2. One failed-CI row per open MR opens the failing pipeline.
+Report Pass/Fail per criterion.
+Left: reviewer result, fix round, description.
+Fix round: none needed.
+EOF
+cat .git/fullsend-ledger.md | grep "Pipeline 9 failed" """)
+        self.assertEqual(s["rework"], [])
 
     def test_secret_is_reported_by_session_and_kind_and_redacted_from_extracts(self):
         write_jsonl(self.root / PROJECT / "s1.jsonl", [
@@ -262,6 +362,16 @@ class Extracts(unittest.TestCase):
             ])
         redirects = self.analyze()["outside_commands"]["redirects"]
         self.assertEqual(redirects, {"negation": 1, "scope": 1})
+
+    def test_plain_english_for_other_readers_is_told_apart_from_a_plainer_reply(self):
+        for n, follow_up in enumerate(["/plainenglish tldr", "too long", "send a /plainenglish draft in the team channel",
+                                       "leave a short /plainenglish comment on the ticket",
+                                       "create concise /plainenglish issues for all"]):
+            write_jsonl(self.root / PROJECT / f"s{n}.jsonl", [
+                user(f"recap what landed in repo {n}", 60), user(follow_up, 50),
+            ])
+        redirects = self.analyze()["outside_commands"]["redirects"]
+        self.assertEqual(redirects, {"plainer": 2, "plain text for others": 3})
 
     def test_timeline_orders_human_assistant_and_error_events(self):
         write_jsonl(self.root / PROJECT / "abc123.jsonl", [

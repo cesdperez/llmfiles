@@ -188,9 +188,9 @@ is needed.
   minutes, outcomes). Its `PRICES` table
   carries the date it was checked. `fullsend-stages.py` reports minutes per `/fullsend` stage
   from its Orca stage marks. `session-friction.py` extracts human corrections, tool errors,
-  subagent briefs and reports, review findings, and pushback and rework in what the human typed
-  per session, and names secrets it finds by
-  session and kind only. Across every session it lists the ones a person ran without a command by
+  subagent briefs and reports, review findings, pushback in what the human typed, and rework
+  there and in the `/fullsend` ledger and Orca card (`review_notes.py` reads those two) per
+  session, and names secrets it finds by session and kind only. Across every session it lists the ones a person ran without a command by
   first prompt, with their redirects, and the phrases typed in four sessions or more. Every session in their output carries `setup_rev`, the commit `main` of
   `~/llmfiles` pointed at when it started, read from the branch's reflog. Their tests are in
   `scripts/tests/`.
