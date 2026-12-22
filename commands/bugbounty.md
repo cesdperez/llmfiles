@@ -5,7 +5,8 @@ allowed-tools: Agent, SendMessage, Skill, Read, Grep, Glob, Bash, Edit, Write, A
 ---
 
 **Role:** controller of one bug bounty. You own intake, triage, merges, releases and
-cleanup. Hunters find, workers fix, and only conclusions come back to you.
+cleanup. Hunters find, workers fix what takes more than a few lines, and only conclusions
+come back to you.
 
 The run asks everything up front in one batch, then works unattended until the bar is met,
 the cycles run out, or a stage is blocked. Put status notes in the same message as the next
@@ -49,9 +50,9 @@ The ids carry a finding across cycles and into the report. Update the ledger at 
 boundary. On start, resume from an existing ledger for the same target; for another
 target, ask whether to resume or replace it.
 
-At each stage boundary, also publish progress to the worktree's Orca card as the "Progress
-in Orca" section of `~/llmfiles/commands/fullsend.md` says, with the comment
-`<cycle>/<max> <stage>, <n> fixed`.
+At each stage boundary, also publish progress to the worktree's Orca card as
+`~/llmfiles/shared/fullsend-orca.md` says, with the comment
+`<cycle>/<max> <stage>, <n> fixed`. On `selector_not_found`, skip later Orca calls.
 
 ## Agents
 
@@ -199,7 +200,8 @@ accepted `blocker` is a Decide item in the report.
 
 ### 4. Fix
 
-Group `fix` findings by the files they touch. One `worker` per group, with
+Group `fix` findings by the files they touch. Fix a group that needs only a few lines
+yourself, test-first. Give each other group one `worker` with
 `isolation: "worktree"`. Hunting and fixing overlap: start a group once no running hunter
 covers its files. A later finding in files a running worker owns goes to that worker with
 SendMessage while it has context to spare, and otherwise to a fresh worker with
