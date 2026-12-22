@@ -41,8 +41,8 @@ GitLab-specific additions on top of it.
   description. Upload with
   `glab api -X POST projects/:id/uploads --form "file=@<path>" | jq -r .markdown`
   and add `{width=420}` (desktop) or `{width=220}` (mobile) after the image.
-- No filler adjectives (comprehensive, robust, seamless), no hedge stacks (might
-  possibly), no emoji, no em dashes.
+- Plain, concrete words, and each claim at the strength the evidence supports. No emoji,
+  no em dashes.
 - Say it once. If the diff shows it, do not narrate it.
 - End every comment and thread reply with this signature after a blank line:
   `_🤖 Comment made by Claude <model> (<thinking level>)_`. Infer both at runtime: the

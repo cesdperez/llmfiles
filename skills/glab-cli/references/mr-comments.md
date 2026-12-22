@@ -5,9 +5,8 @@ itself follows **Writing MR Text** in `~/llmfiles/skills/glab-cli/SKILL.md`.
 
 ## Comments & Discussion Threads
 
-As of glab 1.107.0 (`mr note` is currently EXPERIMENTAL) you can reply into an
-existing thread and comment directly on diff lines, not just post root-level
-notes. `mr note create` starts a new resolvable discussion by default.
+`mr note` is marked EXPERIMENTAL in glab. `mr note create` starts a new resolvable
+discussion by default. It can also reply into an existing thread and comment on diff lines.
 
 ```bash
 # Add comment (new discussion thread)
@@ -59,9 +58,8 @@ glab mr note update  <mr_id> <note_id> -m "..."    # edit a note body
 ```
 
 **Every `note` subcommand takes the MR id FIRST.** The reverse order fails with
-`No open merge request available for "<discussion_id>"`. Glab before 1.135
-printed the reverse order in its USAGE line, so older notes or scripts may
-carry it. With one argument, glab uses the current branch's MR.
+`No open merge request available for "<discussion_id>"`. With one argument, glab uses the
+current branch's MR.
 
 `resolve`/`reopen` also accept an integer **note** id in the discussion slot and
 resolve its parent discussion, so a note id returned by `note create` is enough to
