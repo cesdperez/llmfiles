@@ -9,6 +9,13 @@ authored MRs merged in that project in the last 90 days. If empty or unavailable
 leave reviewers unset and report the gap. Never substitute someone outside the
 roster or assign the user.
 
+## Updating a pushed MR branch
+
+When a pushed branch needs changes from the base, such as for a conflict, merge them in:
+`git fetch origin && git merge origin/<base>`, then a plain `git push`. A rebase would need
+a force-push, which auto mode refuses, and it replaces the commits that review threads point
+at. A branch that was never pushed can still be rebased.
+
 ## Starting stage 6, all GitLab MRs
 
 - **Review bot.** `review_bot` in `work.json` names the bot's GitLab `username`, the

@@ -134,6 +134,8 @@ go in the report's `Open:` line and are filed as in [Items for the user](#items-
 - **Shipping to the base.** Rebase onto `origin/<base>` right before shipping. Rerun the
   tests the rebase touched, then `git push origin HEAD:<base>`. A rejected push means a
   sibling shipped first: fetch, rebase, and try again. Never force-push the base.
+  A branch already pushed for an MR or PR takes the base in by a merge instead, as
+  [Updating a pushed MR branch](fullsend-gitlab.md#updating-a-pushed-mr-branch) says.
 - **Ports.** A server or test runner on a fixed port may reuse a process another
   worktree started (Playwright's `reuseExistingServer` does). Before a suite that
   starts a server, check who is listening on its port (`lsof -nP -iTCP:<port>
