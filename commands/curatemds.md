@@ -41,7 +41,7 @@ One pass in this session, without subagents.
 2. **Audit** against the bar:
    - lines that fail the deletion test, or that the model can infer;
    - the same fact in two files, and files that contradict each other;
-   - instructions that misfire on Opus 5.5;
+   - instructions the bar lists as misfiring;
    - always-loaded material that belongs in an on-demand file;
    - paths, scripts, and commands named that no longer exist. Check them with `ls`, `grep`, and the package scripts. Run a documented command when it is fast and changes nothing. The rest belongs to deep.
 3. **Propose:** the [table](#proposal). Stop here without autofix.
