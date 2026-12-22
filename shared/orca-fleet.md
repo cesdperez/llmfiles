@@ -76,8 +76,8 @@ orca orchestration worker-list --run <run_id> --json
   `orca orchestration worker-keep-open --dispatch <dispatch_id>` before the worker reports.
 - `worker-start` takes `--model` and `--effort`. Start a Claude worker with
   `--model opus --effort medium` unless the user names another model or effort, because
-  the agent default may be Fable. Opus matched Fable on independent coding tests at about
-  two thirds of the cost, and Fable's weekly cap runs out first across parallel workers.
+  the agent default may be Fable. Opus scores at least as well on independent coding tests at
+  less than half the cost per task, and Fable's weekly cap runs out first across parallel workers.
   Medium matches the `worker` agent; the review and verify stages carry the checking.
 
 ## Repos under a hub
