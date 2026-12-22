@@ -168,7 +168,9 @@ card `--unread` and give one concise instruction.
 - With "fix leftovers", fix an adjacent problem in this run when it sits in a file the run
   already changes and needs no new decision. It gets its own commit, made before stage 3
   so the review covers it. Every other one still goes in the Open line.
-- Commit as you go, granularly, with the commit title format from `glab-cli`.
+- Commit as you go, granularly, with the commit title format from `glab-cli`. If the
+  project has a formatter, run it on the changed files, and only those, before each commit
+  of the run.
 - Run only the tests that cover the change. Run a full suite only when the repo's
   instructions say it is cheap, or when the change is cross-cutting. Without a test
   suite, the verify stage carries the proof.
