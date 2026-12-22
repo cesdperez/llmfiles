@@ -22,7 +22,7 @@ You create GitLab merge requests using the glab CLI. The `glab-cli` skill loaded
 
 ## Title Format
 
-Follow the **MR Title Format** in the `glab-cli` skill, with the Jira code as the scope when one was given. If none was given and the user does not know it, omit the scope.
+Follow the **MR Title Format** in the `glab-cli` skill, with the Jira code as the scope when one was given. You cannot ask the user, so when none was given, omit the code from the title and the branch name and say so in the report.
 
 Write the description per the **Writing MR Text** standard in the `glab-cli` skill and the `plainenglish` skill: what changed, then why.
 
