@@ -330,7 +330,7 @@ class Cleanup:
         if code != 0:
             self.errors.append({"kind": "docker", "target": "inspect", "error": err})
             return
-        down = set()
+        projects = {}
         for container in json.loads(out):
             labels = container["Config"].get("Labels") or {}
             name = container["Name"].lstrip("/")
@@ -348,11 +348,19 @@ class Cleanup:
                 "config_files": [f for f in labels.get("com.docker.compose.project.config_files", "").split(",") if f],
             }
             verdict = compose_verdict(unit, self.keep_projects, self.removed_roots, os.path.exists)
-            if verdict == "down" and project not in down:
-                down.add(project)
-                self.compose_down(project, unit["working_dir"])
-            elif verdict == "repair":
+            projects.setdefault(project, []).append((verdict, unit["working_dir"]))
+            if verdict == "repair":
                 self.compose_repair(unit, labels.get("com.docker.compose.service"), name)
+        for project, members in projects.items():
+            self.compose_project(project, members)
+
+    def compose_project(self, project, members):
+        gone = [workdir for verdict, workdir in members if verdict == "down"]
+        # Going down removes every container and volume of the project, so one in use keeps them all.
+        if gone and len(gone) == len(members):
+            self.compose_down(project, gone[0])
+        elif gone:
+            self.keep("compose", project, f"checkout {gone[0]} is gone, but other containers of the project may be in use")
 
     def compose_down(self, project, workdir):
         def down():

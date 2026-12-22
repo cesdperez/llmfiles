@@ -1,8 +1,10 @@
 import importlib.util
+import json
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SPEC = importlib.util.spec_from_file_location(
     "orca_cleanup", Path(__file__).resolve().parent.parent / "orca-cleanup.py"
@@ -105,6 +107,32 @@ class ComposeVerdict(unittest.TestCase):
     def test_project_of_live_checkout_is_left_alone(self):
         project = {"name": "app", "working_dir": "/repo", "config_files": ["/repo/compose.yaml"]}
         self.assertIsNone(oc.compose_verdict(project, set(), set(), {"/repo", "/repo/compose.yaml"}.__contains__))
+
+
+class ComposeTeardown(unittest.TestCase):
+    """The teardown removes a whole project with its volumes, so every container has to agree."""
+
+    def clean(self, *working_dirs):
+        containers = [{"Id": str(n), "Name": f"/app-{n}", "Config": {"Labels": {
+            "com.docker.compose.project": "app", **({"com.docker.compose.project.working_dir": d} if d else {})}}}
+            for n, d in enumerate(working_dirs)]
+        cleanup = oc.Cleanup(True, {})
+        with mock.patch.object(oc, "run", side_effect=[(0, "ids", ""), (0, json.dumps(containers), "")]):
+            cleanup.containers()
+        return [e["target"] for e in cleanup.done], [e["target"] for e in cleanup.kept]
+
+    def test_goes_down_once_when_every_checkout_is_gone(self):
+        self.assertEqual(self.clean("/gone/a", "/gone/b"), (["app"], []))
+
+    def test_is_kept_and_reported_while_one_container_may_be_in_use(self):
+        with tempfile.TemporaryDirectory() as live:
+            for dirs in (("/gone", live), (live, "/gone"), ("/gone", None)):
+                with self.subTest(dirs=dirs):
+                    self.assertEqual(self.clean(*dirs), ([], ["app"]))
+
+    def test_a_project_with_no_missing_checkout_is_not_reported(self):
+        with tempfile.TemporaryDirectory() as live:
+            self.assertEqual(self.clean(live, None), ([], []))
 
 
 class ProcessVerdict(unittest.TestCase):
