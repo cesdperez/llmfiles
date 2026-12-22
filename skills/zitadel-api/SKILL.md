@@ -5,7 +5,7 @@ description: Zitadel IAM API for orgs, projects, users, roles, service accounts,
 
 # Zitadel API
 
-Internal management only. Use v2 APIs. Auth via PAT for scripts, Private Key JWT for services.
+Internal management only. Use v2 APIs, except where an example below calls `management/v1` or `admin/v1`. Auth via PAT for scripts, Private Key JWT for services.
 
 ## Auth
 
