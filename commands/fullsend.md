@@ -218,10 +218,18 @@ startup instructions.
   run's code, and stop it when verify ends. Run Compose from the checkout and label every
   `docker run` container `--label llmfiles.worktree=<checkout path>`: `/orcacleanup` finds
   leftovers of a crashed run by the checkout they name.
-- APIs: exercise with curl. UI: call the Skill tool with "playwright-cli", then check at
-  desktop (1440x900) and mobile (390x844) sizes. Run it from `$(git rev-parse --git-dir)/fullsend-qa/` of the home repo,
-  because it writes logs into its working directory. Use the branch name with `/` replaced
-  by `-` as the session name: playwright-cli treats `/` as a path.
+- Exercise APIs with curl. For UI checks, load the `agent-browser` skill and run from
+  `$(git rev-parse --git-dir)/fullsend-qa/` of the home repo. Use the branch name with
+  `/` replaced by `-` as `--session <name>` on every command. Check desktop
+  (`set viewport 1440 900`) and mobile (`set viewport 390 844`).
+- For new user-facing UI features and major redesigns, also load the `dogfood` skill
+  after checking the criteria. Reuse the running app and named session. Explore only
+  the changed flows and directly adjacent interactions. Stop when those are covered,
+  regardless of issue count. Save evidence in `fullsend-qa/` and record video only
+  when screenshots cannot explain the failure. Keep auth state out of the evidence.
+  Record repro steps and evidence in the ledger instead of a separate report. Treat
+  regressions caused by the change as verify failures. Put unrelated issues in Open.
+- Close only this run's browser session after all UI checks.
 - Report Pass or Fail per criterion with one line of evidence. Save
   screenshots in `fullsend-qa/`: failures, and each visible UI change before and after at
   both sizes, for the MR description.
@@ -229,7 +237,8 @@ startup instructions.
   verify Fail. Commit fixes and record outcomes in the ledger.
 - **Rerun.** After fixes, rerun the tests
   scoped to the changed files, every failed criterion and every criterion a fix might
-  affect. A Fail in the rerun blocks the run.
+  affect. Replay the repro steps for each fixed regression. A Fail in the rerun blocks
+  the run.
 - Run the [stall check](#2-implement) on any background verify worker.
 
 ### 5. MR

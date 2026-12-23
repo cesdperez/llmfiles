@@ -177,6 +177,9 @@ def bash_head(cmd):
     head = os.path.basename(words[0])
     if not PROGRAM_RE.match(head):
         return "(unparsed)"
+    if head == "agent-browser":
+        action = words[3:4] if words[1:2] == ["--session"] else words[1:2]
+        return f"{head} {action[0]}" if action and SUBCOMMAND_RE.match(action[0]) else head
     if head in MULTIWORD:
         return " ".join([head] + [w for w in words[1:3] if SUBCOMMAND_RE.match(w)][:2])
     return head

@@ -111,10 +111,12 @@ class Extracts(unittest.TestCase):
 
     def test_error_kind_names_the_command_after_a_cd(self):
         out = self.analyze_errors(["cd /x; glab mr view 1", "TILE=3x2 S=/home/me/x; f=$(ls a b); grep -r foo",
+                                   "agent-browser --session bb-ui click @e1",
                                    "playwright-cli -s=abc click e1", "S=(playwright-cli -s=feat-1 open x) && -s=feat-1 click",
                                    "A=(a b); echo ok"])
         self.assertEqual(sorted(e["kind"] for e in out["tool_errors"]),
                          sorted(["Bash: exit nonzero [glab mr view]", "Bash: exit nonzero [grep]",
+                          "Bash: exit nonzero [agent-browser click]",
                           "Bash: exit nonzero [playwright-cli click]", "Bash: exit nonzero [(unparsed)]",
                           "Bash: exit nonzero [echo]"]))
         self.assertNotIn("/home/me", str(out["tool_errors_by_command"]))

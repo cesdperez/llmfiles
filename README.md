@@ -76,7 +76,7 @@ Instructions and knowledge go here.
 
 Companion CLI skills may be maintained here, bundled with their CLI, or managed
 from upstream outside this repo. Their sources and refresh steps live in the
-[Agentic CLI registry](shared/agentic-clis.md). The official `cf-cli` and
+[Agentic CLI registry](shared/agentic-clis.md). The official `cf-cli`, `agent-browser` and
 `playwright-cli` skills are managed outside this repo and shared by Claude Code and Codex.
 
 ### Commands (`commands/<name>.md`)
@@ -106,7 +106,7 @@ name does not mean the same amount of thinking across models (Sonnet `medium` is
 `disallowedTools` also drops the tools an agent never calls, because every tool definition costs
 input tokens on every spawn: the Artifact tools, and on agents that do not fan out, `Agent` and
 MCP tools (`mcp__*`). `worker-fast` keeps MCP tools, because `/dailyworkrecap` sends it to the
-calendar connector. Keep `Skill`: workers and reviewers load `playwright-cli` through it.
+calendar connector. Keep `Skill`: workers and reviewers load `agent-browser` through it.
 
 `codex-reviewer` runs `sonnet` at `low` because it only forwards the audit to `codex exec`, which
 does the review with `gpt-6.3-astra` at high effort on the ChatGPT plan. Codex follows the

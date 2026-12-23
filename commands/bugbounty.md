@@ -1,5 +1,5 @@
 ---
-description: Run a bug bounty on a running app. Parallel hunters attack it from every angle (functionality, look, responsiveness on desktop and mobile, accessibility, races, load, abuse) with playwright-cli, curl and the app's own tools, then workers fix what matters test-first, in cycles, until it meets a stated bar. Ends at a local branch; "ship to main" or "ship to prod" go further.
+description: Run a bug bounty on a running app. Parallel hunters attack it from every angle (functionality, look, responsiveness on desktop and mobile, accessibility, races, load, abuse) with agent-browser, curl and the app's own tools, then workers fix what matters test-first, in cycles, until it meets a stated bar. Ends at a local branch; "ship to main" or "ship to prod" go further.
 argument-hint: <local|staging|prod|URL> [focus text] [cycles=N] [ship to main|ship to prod] [unattended]
 allowed-tools: Agent, SendMessage, Skill, Read, Grep, Glob, Bash, Edit, Write, AskUserQuestion, Monitor, ToolSearch
 ---
@@ -108,9 +108,9 @@ every angle that applies to it:
     and widest devices in the bar. No horizontal scroll, tap targets of at least 44px, no
     iOS zoom on input focus, uploads in the sizes and formats those devices produce.
   - **Accessibility**: an axe-core scan of every page (`npx @axe-core/cli`, or axe injected
-    through playwright), then manual checks the scan misses: a keyboard-only pass through
+    through the browser), then manual checks the scan misses: a keyboard-only pass through
     each flow with visible focus in a sensible order, accessible names and roles in the
-    playwright-cli snapshot, contrast in every theme, 200% zoom, reduced motion. Cite the
+    accessibility snapshot, contrast in every theme, 200% zoom, reduced motion. Cite the
     WCAG criterion.
   - **Races**: two users acting on the same record, double submits on slow networks,
     writes that must be atomic but run as separate statements.
@@ -156,14 +156,12 @@ One `reviewer` agent per hunter in the recon cut. Each hunter brief carries:
   the write rules, the data marker and the bar
 - for a UI, its assigned rows and evidence dependencies across the full browser matrix
   (WebKit and Chromium by default). Cover exports, uploads and forms in each combination too.
-- the tools: for UIs, call the Skill tool with "playwright-cli" first; curl for APIs; and
-  whatever database, cloud or deploy CLIs the repo uses
-- its own playwright-cli session named `bb-<area>`, run from
-  `$(git rev-parse --git-dir)/bugbounty-qa/<area>/`, because the CLI writes logs into its
-  working directory. Its scripts and screenshots stay in that directory, and each command
-  spells out `playwright-cli -s=bb-<area>`: hunters share the session scratchpad, a
-  command without `-s` drives another hunter's browser, and zsh does not split a command
-  held in a variable.
+- the `agent-browser` skill for Chromium and the `playwright-cli` skill for WebKit
+  (`open --browser=webkit`), curl for APIs and the repo's database, cloud or deploy CLIs
+- a separate session per hunter. Prefix every browser command with
+  `agent-browser --session bb-<area>` or `playwright-cli -s=bb-<area>` so hunters
+  never drive each other's browsers. Run from `$(git rev-parse --git-dir)/bugbounty-qa/<area>/`
+  and keep scripts and screenshots there.
 - the shared state it owns, and that it leaves all other shared state as it found it
 - context rules: filter command output with grep, head or tail; read files in parts;
   report what is left uncovered instead of running until context is short
@@ -272,7 +270,7 @@ Runs on every exit, blocked runs included.
 - Restore shared state to the starting values in the ledger, and every temporary change
   to its original value. If the original value breaks the bar, keep a safe value, prove
   the break with numbers, and put it first in the report.
-- Stop the servers and playwright-cli sessions the run started.
+- Stop the servers and browser sessions the run started.
 - Delete the ledger and `bugbounty-qa/` once the run ends unblocked. A blocked run keeps
   them, so the next start resumes.
 

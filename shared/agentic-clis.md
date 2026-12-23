@@ -32,6 +32,8 @@ their migrations. Continue independent entries when one upgrade fails.
 | --- | --- | --- | --- |
 | `cf` / `cloudflare` | Global npm package under Homebrew's node, run through a wrapper in `~/.local/bin` so projects that pin an older Node still work: `/opt/homebrew/opt/node/bin/npm install -g cf@latest`. npm skips the `esbuild` and `workerd` postinstalls; the binaries work without them | Official [Cloudflare `cf-cli`](https://github.com/cloudflare/skills/tree/main/skills/cf-cli), managed outside this repo | `npx --yes skills@latest update cf-cli -g -y` |
 | `wrangler` | Same Homebrew-node install and wrapper as `cf`: `/opt/homebrew/opt/node/bin/npm install -g wrangler@latest` | Same managed `cf-cli` skill covers tool selection and Wrangler fallbacks; use [Wrangler docs](https://developers.cloudflare.com/workers/wrangler/) for project-specific commands | Refresh `cf-cli` once alongside `cf`; review Wrangler-related guidance against current docs |
+| `agent-browser` | Homebrew formula: `brew upgrade agent-browser` then `agent-browser install` | [Official skill](https://github.com/vercel-labs/agent-browser/tree/main/skills/agent-browser) shared by Claude Code and Codex. The CLI serves the guide via `agent-browser skills get core` | `npx --yes skills@latest update agent-browser -g -y` |
+| `playwright-cli` | Homebrew Node global npm package: `/opt/homebrew/opt/node/bin/npm install -g @playwright/cli@latest` | Microsoft's [official skill](https://github.com/microsoft/playwright-cli/tree/main/skills/playwright-cli) for WebKit | `npx --yes skills@latest update playwright-cli -g -y` |
 | `glab` | Homebrew formula: `brew upgrade glab` | [Local `glab-cli`](../skills/glab-cli/SKILL.md), maintained in this repo | Review and update the local skill against [GitLab CLI docs](https://docs.gitlab.com/cli/), especially command/flag changes; preserve writing and review policies |
 | `twg` | Standalone binary in `~/.local/bin`: `twg upgrade --yes` | Vendor-bundled `twg` and `twg-*` skills in `~/.agents/skills/` and `~/.claude/skills/` | A binary upgrade refreshes detected installed skills. If the binary is already current, refresh separately: `twg skills install --agent claude --yes`. Verify options with `twg upgrade --help` and `twg skills install --help` |
 | `orca` | CLI shipped with the app from the `stablyai/orca` Homebrew tap: `brew upgrade --cask stablyai/orca/orca`. The qualified name distinguishes it from Plotly's unrelated `orca` cask | Managed `orchestration` skill from [stablyai/orca](https://github.com/stablyai/orca); `orca-cli` and other guides are also served by the binary | `orca skills update --all` refreshes already-installed Orca skills. Read version-matched guides with `orca skills get <name>`; verify upgrade options with `orca skills update --help` |
@@ -59,18 +61,19 @@ its companion skill exists.
 
 | CLI | CLI upgrade when installed | Companion skill and refresh |
 | --- | --- | --- |
-| `playwright-cli` | Same Homebrew-node install and wrapper as `cf`: `/opt/homebrew/opt/node/bin/npm install -g @playwright/cli@latest` | Microsoft's [official skill and references](https://github.com/microsoft/playwright-cli/tree/main/skills/playwright-cli) are managed outside this repo. Refresh with `npx --yes skills@latest update playwright-cli -g -y` alongside a CLI upgrade |
 | `supabase` | For a Homebrew installation: `brew upgrade supabase`; verify the actual owner first | [Local operational skill](../skills/supabase/SKILL.md). Review against [CLI documentation](https://supabase.com/docs/reference/cli/introduction) after a CLI upgrade. The official `supabase/agent-skills` app-building skills serve a different scope and do not replace this operational skill |
 | `likec4` | For a global npm installation: `npm install -g likec4@latest`; project-local versions stay with their project | [Local DSL skill](../skills/likec4/SKILL.md). Review against [LikeC4 CLI docs](https://likec4.dev/tooling/cli/) and its [official DSL skill](https://github.com/likec4/likec4/tree/main/skills/likec4-dsl) after a CLI upgrade; preserve local conventions |
 
-### Restore the managed Playwright skill
+### Restore the managed browser skills
 
-The skill lives in `~/.agents/skills/playwright-cli/`, with Claude's path linked
-there. Its source is tracked in the Skills CLI lockfile. To restore it on another
-machine:
+The browser skills live in `~/.agents/skills/` with links from `~/.claude/skills/`.
+Link the bundled `dogfood` skill through Homebrew's stable prefix so it follows CLI upgrades.
 
 ```bash
+npx --yes skills@latest add vercel-labs/agent-browser --skill agent-browser -g -a codex claude-code -y
 npx --yes skills@latest add microsoft/playwright-cli --skill playwright-cli -g -a codex claude-code -y
+ln -s "$(brew --prefix agent-browser)/libexec/skill-data/dogfood" ~/.agents/skills/dogfood
+ln -s ../../.agents/skills/dogfood ~/.claude/skills/dogfood
 ```
 
 API-only and framework skills such as `intervals-icu`, `zitadel-api`, and `svelte`
