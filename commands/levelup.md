@@ -57,8 +57,8 @@ evidence from this commit: a command that ran or code that was read. `n/a` needs
 
 1. **Safe**
    - `build`: a clean checkout installs, builds and starts as documented.
-   - `gate`: one command runs types, lint and tests, it passes, and it runs where the repo's
-     docs say checks run: CI, a local hook or by hand. See [No CI](#0-set-up).
+   - `gate`: one command runs types, lint and tests, it passes, and something runs it before
+     code ships: git hooks in a personal project, CI elsewhere. See [Local gate](#local-gate).
    - `critical-tests`: the flows the bar says must never break have tests that fail when
      the flow breaks.
    - `exposure`: no secrets in tracked files, no known high or critical vulnerability that
@@ -91,6 +91,29 @@ Set the target level from the bar: 2 for a script or prototype, 3 for an app wit
 users, 4 only when failure is costly or many people change the code. A level above the
 target is not a reason to continue.
 
+## Local gate
+
+A personal GitHub project often has no CI on purpose, because its checks run in git hooks. Aim
+for that there:
+
+- `pre-commit`, a few seconds: format and lint on the staged files, and a secret scan.
+- `pre-push`: a secret scan of the pushed commits, the repo's gate command unless only docs
+  changed, and a scan for known vulnerabilities when a lockfile changed. Browser tests join
+  only for the critical flows, or when the push touches what they cover.
+- The hooks are tracked in the repo and installed by the package manager's `prepare` script or
+  a documented command. Keep the hook tool the repo has. Without one, use a `.githooks` folder and
+  `core.hooksPath`.
+- A hook runs the checks without the `GIT_DIR` variables git exports to it: from a linked
+  worktree, a test that runs `git init` with them set rewrites the shared repo's config.
+
+A missing or partial hook in such a project fails `gate` and is a finding to fix. Missing CI is
+not.
+
+When the agent docs do not say where checks run, ask: local hooks (recommended) or CI. Write the
+answer as one line in the repo's CLAUDE.md or AGENTS.md, so no later run asks again. When nobody can
+answer, build for local hooks, leave the docs line out and make the question a `decide` item.
+Never add a CI workflow without a yes.
+
 ## Stages
 
 Publish each stage to the Orca card, as `~/llmfiles/shared/fullsend-orca.md` says, with the
@@ -104,11 +127,6 @@ later Orca calls.
 - When the last verdict was `stop`, compare the code with that iteration's commit. With no
   substantial change since, no newer dependencies in range and no new bar, report that the
   repo is still good enough and end.
-- **No CI.** A personal GitHub project without CI is often that way on purpose. When its agent
-  docs do not say where checks run, ask: local only (recommended), or CI. Write the answer
-  as one line in CLAUDE.md or AGENTS.md, whichever the repo uses, so no later run asks
-  again. When nobody can answer, treat it as local only, write nothing and make the
-  question a `decide` item. Never add a CI workflow without a yes.
 - Work in a linked worktree, never in the main checkout. When this checkout is already a
   linked worktree with nothing uncommitted, use it. Otherwise fetch, then
   `orca worktree create --repo path:<repo root> --name levelup-<n> --no-parent --base-branch <default branch> --json`,
