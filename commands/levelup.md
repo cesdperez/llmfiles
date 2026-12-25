@@ -57,7 +57,8 @@ evidence from this commit: a command that ran or code that was read. `n/a` needs
 
 1. **Safe**
    - `build`: a clean checkout installs, builds and starts as documented.
-   - `gate`: one command runs types, lint and tests, it passes, and CI runs it.
+   - `gate`: one command runs types, lint and tests, it passes, and it runs where the repo's
+     docs say checks run: CI, a local hook or by hand. See [No CI](#0-set-up).
    - `critical-tests`: the flows the bar says must never break have tests that fail when
      the flow breaks.
    - `exposure`: no secrets in tracked files, no known high or critical vulnerability that
@@ -103,6 +104,11 @@ later Orca calls.
 - When the last verdict was `stop`, compare the code with that iteration's commit. With no
   substantial change since, no newer dependencies in range and no new bar, report that the
   repo is still good enough and end.
+- **No CI.** A personal GitHub project without CI is often that way on purpose. When its agent
+  docs do not say where checks run, ask: local only (recommended), or CI. Write the answer
+  as one line in CLAUDE.md or AGENTS.md, whichever the repo uses, so no later run asks
+  again. When nobody can answer, treat it as local only, write nothing and make the
+  question a `decide` item. Never add a CI workflow without a yes.
 - Work in a linked worktree, never in the main checkout. When this checkout is already a
   linked worktree with nothing uncommitted, use it. Otherwise fetch, then
   `orca worktree create --repo path:<repo root> --name levelup-<n> --no-parent --base-branch <default branch> --json`,
