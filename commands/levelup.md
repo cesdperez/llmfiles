@@ -130,8 +130,10 @@ later Orca calls.
 - Work in a linked worktree, never in the main checkout. When this checkout is already a
   linked worktree with nothing uncommitted, use it. Otherwise fetch, then
   `orca worktree create --repo path:<repo root> --name levelup-<n> --no-parent --base-branch <default branch> --json`,
-  or `git worktree add` when Orca is not running. Base it on the local default branch when that is ahead of its
-  remote. Give agents the absolute worktree path.
+  or `git worktree add` when Orca is not running. Give agents the absolute worktree path.
+- The base is the latest local default branch, not its remote. Print the base commit. When the
+  local branch is behind its remote, say so and ask before starting; when nobody can answer, keep
+  the local branch and put it in the report.
 - Install, including the browsers the tests need, then run the repo's gate as the baseline.
   Record failures that were there before. When the repo has a quick gate and a full one, the
   full one runs here, after the dependency bump and before stage 6, and the quick one after
@@ -150,7 +152,9 @@ Every iteration does this, outside the cap on findings.
   the lockfile, with the package manager's own command. Cover each manifest: packages,
   CI actions, base images, toolchain pins.
 - Leave out versions published in the last 3 days, unless they fix a vulnerability: a
-  hijacked release is usually pulled within that time. Treat a `0.x` minor as a major.
+  hijacked release is usually pulled within that time. For npm and Rust,
+  `python3 ~/llmfiles/scripts/release-age.py <npm|crates> <name>@<version>...` sorts them by age.
+  Treat a `0.x` minor as a major.
 - Versions already in the lockfile are exempt from the 3 days. A package manager with a
   minimum release age can refuse to resolve because of them: exclude those names for this
   command only.
@@ -167,7 +171,8 @@ Every iteration does this, outside the cap on findings.
 
 One `reviewer` agent with a fresh context assesses the whole repo. For a repo too large for
 one context, use up to 3, split by subsystem. The brief holds the worktree path, the bar, the
-[levels](#levels), the ledger path, and these rules:
+[levels](#levels), the ledger path, and these rules. It may start while the gate from stage 1 runs,
+once the bump is in place:
 
 - Check every level up to the target, lowest first. Use the tools the repo already has
   and read their counts. Do not install new ones into the repo.
@@ -175,6 +180,8 @@ one context, use up to 3, split by subsystem. The brief holds the worktree path,
   `git log --since=90.days --name-only --format= | sort | uniq -c | sort -rn | head -40`.
 - Look from different angles before settling: what would break first, what would be painful
   to change next, what could be deleted, and what a new design would do differently.
+- For an app that saves user data, ask which test fails when a saved field is renamed or an old
+  file is read by the new code. A gap that would wipe user data on an update scores 7 or more.
 - Return each check with its state and evidence, then every finding with `file:line`, the
   concrete cost today, the fix, its size and a score from 0 to 10. Score value against the
   bar: 9 to 10 breaks users or loses data, 7 to 8 will clearly slow or break the next
@@ -210,13 +217,15 @@ With nothing at 7 or more, stage 4 only curates the agent docs, when they are du
   is. Do it on the first iteration, and later only when the code or docs changed since the
   last pass. One `worker` agent calls the Skill tool with "curatemds" and args
   `autofix unattended only rows of value 5 or more, leave docs/LEVELUP.md alone`.
-  Commit the result on its own. Changing nothing is a valid result.
+  Commit the result on its own. Changing nothing is a valid result. It may run beside the fixes
+  when they touch no docs.
 - Then a new `reviewer` agent, which has not seen the worker's reasoning, judges each
   commit: is behaviour the same apart from the bug it names, is the stated cost gone, and is the result simpler to
   work with than before? When the answer is no or "about the same", revert that commit and mark
   the finding rejected with the reason. For the docs commit it checks instead that no command,
   path, guardrail or exception was lost and that every claim is true. A defect in a good change goes back
-  to the worker once. The judge gets only the diff and the findings, runs its
+  to the worker once. Fix one of up to about 15 lines in this session instead. Either way, the same
+  judge checks the correction. The judge gets only the diff and the findings, runs its
   experiments in a copy outside the worktree, and does not rerun the gate. A problem it finds
   outside the diff becomes a ledger row. For a diff under about 50 lines without app code, judge it in this session.
 
@@ -227,8 +236,10 @@ the app still works, so this is not a bug hunt.
 
 - Pick the flows: those that run through the changed code, plus the one or two the bar says
   must never break. A dependency bump alone gets those main flows.
+- Once is enough: repeat a flow only when a later commit changes the app, not its tests or docs.
 - Start the app from the worktree on a free port, with local or demo data. Never point it
-  at production.
+  at production. When the app can reach the user's real accounts or data from this machine, run it
+  as `~/llmfiles/shared/isolated-app-run.md` says.
 - With a UI, load the `agent-browser` skill and drive each flow on a desktop and a phone
   viewport. Look at the screens, the console and failed requests. Otherwise use its API or CLI.
 - When something is off, check the same flow on the base commit. A regression is fixed or
@@ -249,14 +260,18 @@ Agent docs: <what changed, lines before and after>, or already good
 Dependencies: <n> bumped, held back: <name, why>, majors available: <names>
 Verified: <flows and viewports>, or why not
 Decide: <items for the user>
-Branch: <branch>, <worktree path>
+Branch: <branch>, <worktree path>, base <commit>
 ```
+
+`was` is the count from stage 2, before any fix. When the target level still has a failing check, the
+first line says `level <y> not reached` and names what it waits for, such as `blocked on your
+decision: <item>`.
 
 "Next iteration worth" is the score of the best open finding that an iteration may fix, not
 an average or a feeling. When a `decide` item scores higher, name it and its score on the verdict
 line, so a `stop` does not hide it. The verdict is `stop` when either holds:
 
-- no open finding up to the target level scores 7 or more;
+- no open finding up to the target level scores 7 or more, leaving out `decide` items;
 - this iteration and the one before it kept nothing beyond dependencies and docs.
 
 Report a check that could not run as not run, never as passed.

@@ -152,6 +152,8 @@ is needed.
   checkouts, handoffs and clean results. See [MR setup](shared/glab-mr-context.md).
 - `glab-reviewers.py` ranks eligible reviewers for a project. `orca-status.py`
   maps stages to configured board IDs. Both are read-only helpers for `/fullsend`.
+- `release-age.py`, used by `/levelup`: which npm or crates.io versions are younger than a number
+  of days, from the registry's dates.
 - `standup-prep.py`, a team's GitLab activity since a date, with each MR fetched once, used by
   `/standupprep`.
 - `glab_read.py`, the shared `glab` read helpers the GitLab scripts import.
@@ -405,6 +407,7 @@ Current protocols:
 - `delegation.md`, which executor takes which work, read before a Claude session delegates.
 - `fullsend-gitlab.md`, `fullsend-handoff.md`, `fullsend-multiple.md`, `fullsend-orca.md`, `fullsend-production.md` and `fullsend-waits.md`, the parts of `/fullsend` that only some runs need. `commands/fullsend.md` says when to read each.
 - `agentic-clis.md`, the upgrade recipes for the CLIs and their companion skills.
+- `isolated-app-run.md`, how to run an app without reach to the user's real accounts and data, used by `/levelup`.
 - `meta-hub.md`, checkouts, task ordering and verify for runs whose session sits in a
   checkout that holds other repos, such as a `meta` repo, used by `/fleet` and `/fullsend`.
 - `review-lenses.md`, the lens catalog and risk-based review protocol, used by `/glablensedreview`, `/glablitereview`, `/locallensedreview`.
