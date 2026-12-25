@@ -15,7 +15,8 @@ its users stays the same, apart from fixing clear bugs. Finding nothing worth do
 
 - **"keep iterating"**: repeat until the verdict is `stop`, at most 5 iterations, or `=N`.
   See [Keep iterating](#keep-iterating). Default: one iteration.
-- **"assess only"**: run stages 0 to 2, print the report, change nothing.
+- **"assess only"**: run stages 0 and 2, print the report, change nothing. Stage 1 is
+  skipped, so outdated dependencies are a finding.
 - **"no verify"**: skip the check of the running app in stage 5. The repo's own tests
   still run.
 - **"bar: <text>"**: set or replace the bar in the ledger.
@@ -127,13 +128,13 @@ later Orca calls.
 - When the last verdict was `stop`, compare the code with that iteration's commit. With no
   substantial change since, no newer dependencies in range and no new bar, report that the
   repo is still good enough and end.
+- The base is the latest local default branch, not its remote. Print the base commit. When the
+  local branch is behind its remote, say so and ask before starting; when nobody can answer, keep
+  the local branch and put it in the report.
 - Work in a linked worktree, never in the main checkout. When this checkout is already a
   linked worktree with nothing uncommitted, use it. Otherwise fetch, then
   `orca worktree create --repo path:<repo root> --name levelup-<n> --no-parent --base-branch <default branch> --json`,
   or `git worktree add` when Orca is not running. Give agents the absolute worktree path.
-- The base is the latest local default branch, not its remote. Print the base commit. When the
-  local branch is behind its remote, say so and ask before starting; when nobody can answer, keep
-  the local branch and put it in the report.
 - Install, including the browsers the tests need, then run the repo's gate as the baseline.
   Record failures that were there before. When the repo has a quick gate and a full one, the
   full one runs here, after the dependency bump and before stage 6, and the quick one after
@@ -172,7 +173,7 @@ Every iteration does this, outside the cap on findings.
 One `reviewer` agent with a fresh context assesses the whole repo. For a repo too large for
 one context, use up to 3, split by subsystem. The brief holds the worktree path, the bar, the
 [levels](#levels), the ledger path, and these rules. It may start while the gate from stage 1 runs,
-once the bump is in place:
+once the bump is in place. Until that gate ends, the agent only reads code and starts no test or build:
 
 - Check every level up to the target, lowest first. Use the tools the repo already has
   and read their counts. Do not install new ones into the repo.
@@ -289,4 +290,5 @@ Iterations run in order on one branch, because each changes what the next one fi
 - End on `stop`, at the cap, or when an iteration is blocked. Print the last report, one line per
   iteration before it, and every open `Decide` item. Ship only once, at the end.
 
-For several repos, use `/fleet` with this command: one worker per repo.
+For several repos, use `/fleet` with this command: one worker per repo, with `--base-branch` set to
+the local default branch instead of the `origin/<base>` that `orca-fleet.md` shows.

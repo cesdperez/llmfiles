@@ -17,7 +17,8 @@ Build first, because the sandbox blocks the build tools. Then, in a new temporar
    (version 1)
    (allow default)
    (deny process-exec*)
-   (allow process-exec* (subpath "<temp dir>") (literal "/bin/sh"))
+   (allow process-exec* (subpath "<temp dir>") (literal "/bin/sh") (literal "/bin/bash")
+     (literal "/usr/bin/curl"))
    (deny network-outbound (remote ip))
    (allow network-outbound (remote ip "localhost:<port>"))
    (deny file-read* file-write* (subpath "<home>/.<app>") (subpath "<home>/.config")
@@ -28,6 +29,9 @@ Build first, because the sandbox blocks the build tools. Then, in a new temporar
 
 4. **Prove the block before starting the app.** Inside the sandbox, a stub runs, and the real CLI by
    its full path, a request to the internet and a read of the real data folder all fail.
+   Make the request with `/usr/bin/curl`, which the profile allows for this: exit 7 is a blocked
+   connection, while 126 or 137 means `curl` never ran and proves nothing. macOS kills a copied
+   system binary.
 5. **Start it with an empty environment:** `env -i HOME=<temp>/home PATH=<temp>/bin:/usr/bin:/bin <the
    app's own settings> sandbox-exec -f <profile> <binary>`. An app that asks the login shell for
    its `PATH` also needs `SHELL` set to a stub that prints this one.
