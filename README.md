@@ -544,8 +544,9 @@ supplies any further differences. Codex agent definitions load the corresponding
 `agents/<name>.md` body; `explorer` maps to Claude's `Explore`.
 
 Each file in `codex/agents/` pins an explicit model ID and effort, not a Claude alias or an
-equivalent effort level. `worker-fast` and `gitlab` run on Terra, which needs Codex CLI 0.165.0 or
-later. `explorer` runs on Luna, whose usage limits suit high-volume search. Choose available models
+equivalent effort level. `worker`, `general-purpose`, `reviewer` and `reviewer-fast` run on
+GPT-6.3 Astra at medium effort. `worker-fast` and `gitlab` run on Terra, which needs Codex CLI
+0.165.0 or later. `explorer` runs on Luna, whose usage limits suit high-volume search. Choose available models
 in the TOML files if your account does not support them; `$whichmodels` proposes changes to Codex settings.
 
 Adaptation boundaries:
