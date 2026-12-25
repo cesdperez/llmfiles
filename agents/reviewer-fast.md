@@ -1,8 +1,8 @@
 ---
 name: reviewer-fast
-description: Read-only audit agent for findings that hinge on pattern recognition against stated rules (test health, code standards, reuse, ticket alignment, performance smells). Runs on the newest Opus at medium effort regardless of the session's own effort. Reports findings, never edits.
+description: Read-only audit agent for findings that hinge on pattern recognition against stated rules (test health, code standards, reuse, ticket alignment, performance smells). Runs on the newest Opus at low effort regardless of the session's own effort. Reports findings, never edits.
 model: opus
-effort: medium
+effort: low
 disallowedTools: Edit, Write, NotebookEdit, Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, mcp__*
 ---
 

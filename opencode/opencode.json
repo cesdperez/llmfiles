@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "claude-agent/opus#high",
+  "model": "claude-agent/opus#low",
   "instructions": [
     "~/llmfiles/shared/CLAUDE.md",
     "~/llmfiles/opencode/compatibility.md"

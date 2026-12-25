@@ -1,8 +1,8 @@
 ---
 name: reviewer
-description: Read-only audit agent for findings that hinge on reasoning about execution (correctness, security, cross-repo impact, verification by running tests). Runs on the newest Opus at high effort regardless of the session's own effort. Reports findings, never edits.
+description: Read-only audit agent for findings that hinge on reasoning about execution (correctness, security, cross-repo impact, verification by running tests). Runs on the newest Opus at low effort regardless of the session's own effort. Reports findings, never edits.
 model: opus
-effort: high
+effort: low
 disallowedTools: Edit, Write, NotebookEdit, Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, mcp__*
 ---
 

@@ -1,8 +1,8 @@
 ---
 name: worker
-description: Executor for delegated implementation, debugging, or research that needs full reasoning. Runs on the newest Opus at medium effort regardless of the session's own effort. Use for code changes, multi-file investigations, and anything whose result the orchestrator will build on.
+description: Executor for delegated implementation, debugging, or research that needs full reasoning. Runs on the newest Opus at low effort regardless of the session's own effort. Use for code changes, multi-file investigations, and anything whose result the orchestrator will build on.
 model: opus
-effort: medium
+effort: low
 disallowedTools: Artifact, ArtifactComments, ArtifactData, ArtifactCheck
 ---
 

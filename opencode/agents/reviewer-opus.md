@@ -1,7 +1,7 @@
 ---
 description: Read-only audit agent on Opus. Use it for a second model family next to `reviewer`, or as the fallback when `reviewer` or `reviewer-fast` is unavailable. Reports findings, never edits.
 mode: subagent
-model: claude-agent/opus#high
+model: claude-agent/opus#low
 permissions:
   - action: edit
     resource: "*"

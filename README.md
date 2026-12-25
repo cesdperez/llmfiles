@@ -96,7 +96,7 @@ Prompt content here. Use $ARGUMENTS for user input.
 
 Named subagents the orchestrator delegates to. Each pins a model alias and an effort so the
 session's own model and effort never leak into delegated work. The session and every agent
-whose output needs judgment run `opus`. Agents whose tasks have known steps (`Explore`,
+whose output needs judgment run `opus` at `low`. Agents whose tasks have known steps (`Explore`,
 `gitlab`, `worker-fast`) run `sonnet`, where speed matters more than the quality gap on hard
 reasoning. `reviewer-haiku` runs `haiku`, because `/glablitereview` has to stay cheap and its session
 verifies every finding. Effort is the dial within each model, and it is re-tuned on every release: a level
@@ -117,7 +117,7 @@ does the review with `gpt-6.3-astra` at high effort on the ChatGPT plan. Codex f
 name: agent-name
 description: When the orchestrator should pick this agent
 model: opus
-effort: high
+effort: low
 disallowedTools: Edit, Write, NotebookEdit, Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, mcp__*
 ---
 
@@ -561,7 +561,7 @@ Adaptation boundaries:
 
 opencode reads `~/.config/opencode/`. Its `claude-agent` provider runs the local Claude Code on
 the Claude subscription, and its `openai` provider runs on the ChatGPT plan; `opencode auth list`
-shows both once logged in. `opencode/opencode.json` defaults to `claude-agent/opus#high` and loads
+shows both once logged in. `opencode/opencode.json` defaults to `claude-agent/opus#low` and loads
 `shared/CLAUDE.md` and `opencode/compatibility.md` as instructions on every model.
 
 Commands link as one directory, since opencode accepts their Claude frontmatter. Agents link
