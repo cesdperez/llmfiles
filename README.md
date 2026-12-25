@@ -401,7 +401,7 @@ Deliberately not skills: a skill is auto-listed with its description and can act
 
 Current protocols:
 - `agent-docs-bar.md`, the quality bar for files an agent reads, used by `/curatemds` and by `/fullsend` and `/bugbounty` for the docs they touch. It names the model it targets, so update it when a new one ships.
-- `orca-fleet.md`, the Orca orchestration commands, worker mode and shipping rules for runs that share a repo, used by `/fleet` and by `/fullsend`, `/bugbounty` and `/curatemds` when they run as its workers or with "unattended".
+- `orca-fleet.md`, the Orca orchestration commands, worker mode and shipping rules for runs that share a repo, used by `/fleet` and by `/fullsend`, `/bugbounty`, `/levelup` and `/curatemds` when they run as its workers or with "unattended".
 - `delegation.md`, which executor takes which work, read before a Claude session delegates.
 - `fullsend-gitlab.md`, `fullsend-handoff.md`, `fullsend-multiple.md`, `fullsend-orca.md`, `fullsend-production.md` and `fullsend-waits.md`, the parts of `/fullsend` that only some runs need. `commands/fullsend.md` says when to read each.
 - `agentic-clis.md`, the upgrade recipes for the CLIs and their companion skills.
