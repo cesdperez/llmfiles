@@ -277,8 +277,7 @@ Employer-specific values stay out of this public repo. `local/` is gitignored, a
 - `CLAUDE.md`: org-specific global instructions, imported by `shared/CLAUDE.md`.
 - `work.json`: repo root, GitLab group, git author, Jira URL and project, Slack IDs, timezone,
   and the platform directory and team that `/fullsend` picks reviewers from and `/teamdigest`
-  reads team repos and members from. `/landit` checks there who owns a repo without a
-  `CODEOWNERS` file. `review_bot` names the bot `/fullsend` requests on its
+  reads team repos and members from. `review_bot` names the bot `/fullsend` requests on its
   MRs, and its `trigger_comment`: without one, `/fullsend` skips the bot.
   `default_endpoints` sets a repo's default `/fullsend` endpoint by its URL path.
   `excluded_review_projects` lists GitLab projects the review commands skip.
