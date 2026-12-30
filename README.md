@@ -413,7 +413,7 @@ Current protocols:
 - `review-lenses.md`, the lens catalog and risk-based review protocol, used by `/glablensedreview`, `/glablitereview`, `/locallensedreview`.
 - `digest-message.md`, the draft format, wording, page, print and publish steps shared by `/teamdigest` and `/repodigest`.
 - `digest-page.html`, the Artifact page template `scripts/digest-page.py` fills for `/teamdigest` and `/repodigest`.
-- `glab-mr-context.md`, GitLab MR setup (batched fetch, read-only MR-head worktree, diff anchor map, prior-pass marker check) plus the org-specific lens bindings from `local/`, used by `/glablensedreview`, `/landit` and the per-MR agents of `/glabsummary`. `/glablitereview` gets the same setup from `scripts/glablite.py`.
+- `glab-mr-context.md`, GitLab MR setup (batched fetch, private MR-head worktree, diff anchor map, prior-pass marker check) plus the org-specific lens bindings from `local/`, used by `/glablensedreview`, `/landit` and the per-MR agents of `/glabsummary`. `/glablitereview` gets the same setup from `scripts/glablite.py`.
 
 ## Installation
 
