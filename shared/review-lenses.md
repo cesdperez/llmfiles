@@ -1,7 +1,7 @@
 # Review lenses
 
 Shared protocol for multi-angle code review with risk-based staffing. Loaded on demand by
-review commands (`/glablensedreview`, `/locallensedreview`, `/landit`, and `/glablitereview` for the lens
+review commands (`/glablensedreview`, `/locallensedreview`, and `/glablitereview` for the lens
 mandates, the finding format and the untrusted-input rule only). Not a skill on purpose: it
 must never auto-activate outside a command that asks for it.
 
