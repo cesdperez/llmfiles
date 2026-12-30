@@ -32,14 +32,15 @@ inventory, screen current Anthropic families, Codex plan models and releases fro
 both vendors over the last six months. For a focused question, research only the
 affected models. Reuse shared evidence across rows.
 
-Cover these three questions inline for a narrow decision. Delegate substantial,
+Cover these four questions inline for a narrow decision. Delegate substantial,
 independent comparisons to `worker` in parallel only when useful. Give each a distinct
 scope. Record claim, URL, publication date and model version. Stop once more research
 would not change a decision. Mark missing or stale evidence.
 
 - **official**: Anthropic and OpenAI model docs, model cards, release posts, pricing, the Claude Code and Codex changelogs, and the Codex usage limits per model on the ChatGPT plan. Cover what each effort level means per model, since a level name does not mean the same amount of thinking across models.
-- **benchmarks**: independent results on agentic coding and tool use (SWE-bench Verified/Pro, Terminal-Bench, Aider, LMArena, and similar), with cost and latency where they are published. Vendor numbers count only when an independent result confirms them.
+- **benchmarks**: independent results on agentic coding and tool use (SWE-bench Verified/Pro, Terminal-Bench, Aider, LMArena, and similar), with cost per task and latency at the effort level being compared. Vendor numbers count only when an independent result confirms them.
 - **field reports**: practitioner reports from Hacker News, Reddit, X, and engineering blogs on coding, reviews, research and long agentic runs. Cover regressions, laziness, over-eagerness, and rate limits. Weight reports from after the first week over launch-day reactions.
+- **own runs**: cost per run from `python3 ~/llmfiles/scripts/claude-usage.py --days 14` (`agents.<name>.cost` over `runs`). It blends models and efforts, so split the runs before comparing two settings, and compare only runs that did similar work.
 
 Use WebSearch in `extended` mode for claims from the last month when available.
 
@@ -73,7 +74,8 @@ compactions and friction against the paired results.
 
 For each row, pick model and effort against that row's workload. Reason from:
 - the quality gap on that kind of task, not on headline benchmarks;
-- cost and latency, which matter more for high-volume rows (`Explore`, `worker-fast`) than for rare ones;
+- cost per finished task, never price per token. A model with cheaper tokens can cost more per task, because it uses more tokens and turns, crosses a long-prompt price tier, or needs a retry. Add the rework a miss causes in the session that uses the result. Quote the per-task figure and its source for each option, and when none exists, say so instead of ranking by token price;
+- how often the row runs, from the own-runs data: cost and latency matter more for high-volume rows than for rare ones;
 - effort being re-tuned per release, so compare by the thinking the level buys, not by its name;
 - aliases (`opus`, `sonnet`, `fable`, `haiku`) already following the newest model of a family. Propose a pinned ID only when a specific version is the point.
 - the Codex and opencode reviewer rows taking an explicit OpenAI model ID, which does not follow new releases on its own. Check it against the newest model Codex offers.
