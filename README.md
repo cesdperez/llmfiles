@@ -213,7 +213,7 @@ is needed.
   verdict, and fills an entry's measured value and verdict by running the three scripts over the
   sessions before and after the change's commits.
   Its tests are in `scripts/tests/`.
-- `pipeline-wait.py`, used by `/fullsend`, waits in the background until the GitLab pipeline
+- `pipeline-wait.py`, used by `/fullsend` and `/landit`, waits in the background until the GitLab pipeline
   or GitHub runs of a commit settle, and exits with the outcome and the failed jobs, so the
   session spends nothing while CI runs. Its tests are in `scripts/tests/`.
 - `review-bot-wait.py`, used by `/fullsend`, waits in the background until the review bot
@@ -277,7 +277,8 @@ Employer-specific values stay out of this public repo. `local/` is gitignored, a
 - `CLAUDE.md`: org-specific global instructions, imported by `shared/CLAUDE.md`.
 - `work.json`: repo root, GitLab group, git author, Jira URL and project, Slack IDs, timezone,
   and the platform directory and team that `/fullsend` picks reviewers from and `/teamdigest`
-  reads team repos and members from. `review_bot` names the bot `/fullsend` requests on its
+  reads team repos and members from. `/landit` checks there who owns a repo without a
+  `CODEOWNERS` file. `review_bot` names the bot `/fullsend` requests on its
   MRs, and its `trigger_comment`: without one, `/fullsend` skips the bot.
   `default_endpoints` sets a repo's default `/fullsend` endpoint by its URL path.
   `excluded_review_projects` lists GitLab projects the review commands skip.
@@ -410,10 +411,10 @@ Current protocols:
 - `isolated-app-run.md`, how to run an app without reach to the user's real accounts and data, used by `/levelup`.
 - `meta-hub.md`, checkouts, task ordering and verify for runs whose session sits in a
   checkout that holds other repos, such as a `meta` repo, used by `/fleet` and `/fullsend`.
-- `review-lenses.md`, the lens catalog and risk-based review protocol, used by `/glablensedreview`, `/glablitereview`, `/locallensedreview`.
+- `review-lenses.md`, the lens catalog and risk-based review protocol, used by `/glablensedreview`, `/glablitereview`, `/locallensedreview` and `/landit`.
 - `digest-message.md`, the draft format, wording, page, print and publish steps shared by `/teamdigest` and `/repodigest`.
 - `digest-page.html`, the Artifact page template `scripts/digest-page.py` fills for `/teamdigest` and `/repodigest`.
-- `glab-mr-context.md`, GitLab MR setup (batched fetch, read-only MR-head worktree, diff anchor map, prior-pass marker check) plus the org-specific lens bindings from `local/`, used by `/glablensedreview` and the per-MR agents of `/glabsummary`. `/glablitereview` gets the same setup from `scripts/glablite.py`.
+- `glab-mr-context.md`, GitLab MR setup (batched fetch, read-only MR-head worktree, diff anchor map, prior-pass marker check) plus the org-specific lens bindings from `local/`, used by `/glablensedreview`, `/landit` and the per-MR agents of `/glabsummary`. `/glablitereview` gets the same setup from `scripts/glablite.py`.
 
 ## Installation
 
