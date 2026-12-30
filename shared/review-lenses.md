@@ -58,8 +58,11 @@ command's instructions conflict with this file, the command wins.
    verification. Use `reviewer-fast` for rule lenses and ticket alignment. A combined
    review uses `reviewer` when any assigned lens needs execution reasoning.
 7. **Second family.** Only when correctness is selected, add `codex-reviewer` for
-   high-impact failure modes, an explicit second-family request or benchmark evidence
-   of complementary catches on similar changes. Ask for every finding. Never duplicate
+   every MR at risk 6 or higher by the `/glabsummary` risk definition, and for any other
+   review with high-impact failure modes, an explicit second-family request or benchmark
+   evidence of complementary catches on similar changes. Run it once per MR review, with
+   correctness as its mandate, because a few runs use up the plan's five-hour allowance.
+   Ask for every finding. Never duplicate
    the same family. When it is unavailable, follow "When Astra is unavailable" in
    `~/llmfiles/shared/delegation.md`. Mark a missing requested pass as partial.
 8. **Bundle rule specialists.** One `reviewer-fast` can cover test-health, code-standards,
