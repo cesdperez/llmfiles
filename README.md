@@ -138,10 +138,10 @@ is needed.
 
 - `daily-work-recap.py`, one day of git commits, merge requests, GitLab review activity and
   matching Claude Code transcripts, used by `/dailyworkrecap`.
-- `jira-sync.py`, used by `/jirasync`: an epic's child tickets from `twg` with status and
-  assignee, the GitLab MRs merged to main that name each key, and the tickets whose Jira state
-  disagrees with that. It reads JSON from stdout only, because `twg` and `glab` write warnings
-  to stderr. Its tests are in `scripts/tests/`.
+- `jira-curate.py`, used by `/curatejiras`: my tickets and the tickets my MRs name, with the
+  status those MRs and their prod deploys imply, plus my MRs and branches with no ticket. Its
+  `record` verb keeps the date of the last run in `local/curatejiras.json`. Its tests are in
+  `scripts/tests/`.
 - `glablite.py` is the only command a `/glablitereview` session may run. `prepare` builds the
   review directory and the prompt before Claude starts; the agent then calls fixed verbs
   (`diff`, `sweep`, `post-note`, ...) under a `Bash(glablite.py <dir>:*)` rule, and the write
