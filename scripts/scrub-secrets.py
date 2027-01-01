@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Find plaintext credentials on this Mac, redact them from histories, agent transcripts and
+"""Find plaintext credentials on this Mac, redact them from histories, agent transcripts, scratch files and
 agent databases, and list the credential files whose owner should move them to a secret store.
 
 Usage: scrub-secrets.py [--apply] [--keep-days 30]
@@ -18,6 +18,7 @@ import collections
 import contextlib
 import dataclasses
 import fnmatch
+import itertools
 import json
 import math
 import os
@@ -90,7 +91,10 @@ CONTEXT_RULES = [
 ]
 KEY_KIND = "Private key"
 KEY_HEADER = r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----"
-KEY_BLOCK = re.compile(KEY_HEADER.encode() + rb"((?:[^\"-]|-(?!----)){0,20000})")
+# What sits between two lines of a key: line breaks, string quotes, or the line numbers of a file listing.
+KEY_GAP = rb"(?:[\s\\\"',]|\xe2\x86\x92|(?<![A-Za-z0-9+/=])[0-9]{1,5}(?=\s|\xe2\x86\x92))*"
+KEY_BLOCK = re.compile(KEY_HEADER.encode() + KEY_GAP + rb"(?:[A-Za-z-]+: \S+\s+)*((?:" + KEY_GAP
+                       + rb"[A-Za-z0-9+/=]{16,})+)")
 KEY_RUN = re.compile(rb"[A-Za-z0-9+/=]{16,}")
 KNOWN_KINDS = {kind for kind, _ in TOKEN_RULES + CONTEXT_RULES} | {KEY_KIND, "JWT, expired", "JWT, not expired"}
 COMPILED = [(kind, re.compile(p.encode()), False) for kind, p in TOKEN_RULES] \
@@ -141,7 +145,12 @@ def entropy(value):
 
 
 def made_of_words(value):
-    """local-dev-secret-2024 or MasterkeyNeedsToHave32Characters, but not a lowercase key with digits in it."""
+    """local-dev-secret-2024, e2e_client_secret_name or MasterkeyNeedsToHave32Characters, but not a
+    lowercase key with digits in it."""
+    parts = [part for part in re.split(rb"[._-]", value) if part]
+    plain = [part for part in parts if re.fullmatch(rb"[a-z]+|[A-Z]+|[0-9]+", part)]
+    if len(parts) >= 3 and len(plain) >= len(parts) - 1:
+        return True
     letters = sum(map(len, WORD.findall(value)))
     digits = len(re.findall(rb"[0-9]", value))
     return letters + digits >= 0.8 * len(value) and letters >= 0.6 * len(value) \
@@ -171,10 +180,20 @@ def add_literal(found, value, kind, group=None):
 def add_private_keys(found, text):
     # Inside JSON the line break is a backslash and an n, and that n must not become part of a value.
     for block in KEY_BLOCK.finditer(ESCAPED_SPACE.sub(b"  ", text)):
-        runs = [r for r in KEY_RUN.findall(block.group(1)) if entropy(r) >= 3]
-        if len(b"".join(runs)) >= 60:
-            for run in runs:
-                add_literal(found, run, KEY_KIND, group=runs[-1])
+        lines = key_lines(KEY_RUN.findall(block.group(1)))
+        for line in lines:
+            add_literal(found, line, KEY_KIND, group=lines[-1])
+
+
+def key_lines(runs):
+    """The lines of one key: all as long as the first, then a shorter last one. Code that only
+    names the header is followed by identifiers and paths, which must stay."""
+    first = runs[0]
+    if len(first) < 40 or len(set(first)) < 20 or not re.search(rb"[0-9]", first):
+        return []
+    full = list(itertools.takewhile(lambda run: len(run) == len(first), runs))
+    last = [run for run in runs[len(full):len(full) + 1] if len(run) < len(first) and re.search(rb"[0-9+=]", run)]
+    return full + last
 
 
 def add_matches(found, text):
@@ -329,6 +348,8 @@ PROJECT_FILES = [".env", ".env.*", ".envrc", ".mcp.json", "**/.git/config", "**/
                  "*secrets.yaml", "*secrets.yml", "nuget.config", ".npmrc"]
 NOTE_ROOTS = ["obsidian", "Desktop", "Documents", "Downloads"]
 SCRATCH_ROOT = ".claude/runtime"
+SCRATCH_OPTIONS = ["--max-filesize", "20M", "-g", "!node_modules", "-g", "!.git"]
+SCRATCH_ACTIVE_S = DAY_S
 
 STORE = "Move it to 1Password"
 KEYCHAIN = "Personal: Mac Keychain. Work: 1Password"
@@ -347,7 +368,7 @@ FILE_ADVICE = [
         ".config/superProductivity/")),
     *((f"*/{root}/*", "Your own file: remove the value or delete the file") for root in NOTE_ROOTS),
     ("*/.git/config", "Remove the token from the remote URL"),
-    ("*/.claude/runtime*", "Agent scratch files: delete the old ones"),
+    ("*/.claude/runtime*", "Left alone: in a git checkout, binary, hard-linked or changed in the last day"),
     ("*/.npmrc", "1Password, through an `op run` wrapper"),
     ("*/.env*", "1Password. Local dev values can stay"),
     ("*/usersecrets/*", "1Password. Local dev values can stay"),
@@ -475,14 +496,6 @@ def scan_notes(home, deny):
     return found, [credential_file(path, values, found) for path, values in paths.items()]
 
 
-def scan_scratch(home, deny):
-    """Reported as one row. Its values stay out of the search, because most belong to test fixtures."""
-    root = home / SCRATCH_ROOT
-    options = ["--max-filesize", "20M", "-g", "!node_modules", "-g", "!.git"]
-    _, paths = discover(existing(home, [SCRATCH_ROOT]), deny, options)
-    return [CredentialFile(root, (f"{len(paths)} files",), frozenset(), advice_for(root))] if paths else []
-
-
 # Deleting
 
 def files_in(entries):
@@ -555,6 +568,43 @@ class Redactor:
             for match in self.pattern.finditer(data):
                 os.pwrite(handle.fileno(), marker(self.found[match.group()].kind, len(match.group())), match.start())
         os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+
+
+# Agent scratch files
+
+def handle_scratch(found, home, deny, report):
+    """Its values stay out of the search elsewhere, because most belong to test fixtures."""
+    root = home / SCRATCH_ROOT
+    targets = existing(home, [SCRATCH_ROOT])
+    in_scratch, _ = discover(targets, deny, SCRATCH_OPTIONS)
+    known = merged([found, in_scratch])
+    copies = locate(known, targets, deny, SCRATCH_OPTIONS)
+    redactable = [path for path in copies if is_disposable(path, root)]
+    redactor = Redactor(known)
+    for path in redactable:
+        if report["applied"]:
+            try:
+                redactor.file(path)
+            except OSError as error:
+                report["notes"].append(f"Could not redact `{tilde(path, home)}`: {error.strerror}.")
+                continue
+        report["scratch"][path] = sorted({known[value].kind for value in copies[path]})
+    if kept := len(copies) - len(redactable):
+        report["files"].append(CredentialFile(root, (f"{kept} files",), frozenset(), advice_for(root)))
+
+
+def is_disposable(path, root):
+    """A checkout can hold unfinished work, a running agent can still need a recent file, and a
+    hard link would carry the edit to a file outside the scratch folder."""
+    with contextlib.suppress(OSError):
+        stat = path.stat()
+        return (stat.st_nlink == 1 and stat.st_mtime < time.time() - SCRATCH_ACTIVE_S
+                and not in_checkout(path, root) and b"\0" not in path.read_bytes())
+    return False
+
+
+def in_checkout(path, root):
+    return any((folder / ".git").exists() for folder in path.parents if folder.is_relative_to(root))
 
 
 # Databases
@@ -657,9 +707,11 @@ def redact_database(redactor, path, tables):
             db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
 
-def running_programs():
-    listing = subprocess.run(["ps", "-axo", "comm="], stdout=subprocess.PIPE, text=True, check=False).stdout
-    return {os.path.basename(line.strip()) for line in listing.splitlines()}
+def in_use(path):
+    """Whether any process has the database open. A program name does not tell: Orca leaves helpers
+    named Orca running after it quits."""
+    return bool(subprocess.run(["/usr/sbin/lsof", "-t", "--", str(path)], stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, check=False).stdout)
 
 
 # Reporting
@@ -747,6 +799,12 @@ def deletion_lines(report):
             for label, sessions, size in report["deletions"] if sessions]
 
 
+def scratch_lines(report):
+    count = len(report["scratch"])
+    verb = "Redacted" if report["applied"] else "Would redact"
+    return [f"- {verb} {count} agent scratch file{'s' * (count > 1)} in `~/{SCRATCH_ROOT}`."] if count else []
+
+
 def render(report, home, details):
     parts = [f"scrub-secrets, {'applied' if report['applied'] else 'dry run, nothing changed'}"]
     rows = secret_rows(report)
@@ -757,7 +815,7 @@ def render(report, home, details):
     own_logins = sorted({f.path.parent.name for f in report["files"] if f.advice == OWN_LOGIN})
     if own_logins:
         parts.append(f"Can stay, because the tool itself writes its login there: {', '.join(own_logins)}.")
-    notes = deletion_lines(report) + [f"- Every path is in `{tilde(details, home)}`."] + [f"- {note}" for note in report["notes"]]
+    notes = deletion_lines(report) + scratch_lines(report) + [f"- Every path is in `{tilde(details, home)}`."] + [f"- {note}" for note in report["notes"]]
     return "\n\n".join(parts + (["\n".join(notes)] if notes else []))
 
 
@@ -772,6 +830,7 @@ def save_details(report, home, details):
     details.unlink(missing_ok=True)
     with os.fdopen(os.open(details, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
         json.dump({"applied": report["applied"], "copies": copies, "credential_files": files,
+                   "scratch": {tilde(path, home): kinds for path, kinds in report["scratch"].items()},
                    "notes": report["notes"]}, handle, indent=2)
 
 
@@ -795,7 +854,6 @@ def discover_all(home, deny, history, notes):
     with ThreadPoolExecutor(MAX_WORKERS) as pool:
         scans = [pool.submit(attempt, discover_in_database, path) for _, _, path in databases]
         in_history = pool.submit(discover, history, deny, ["-z"])
-        scratch = pool.submit(scan_scratch, home, deny)
         noted = pool.submit(scan_notes, home, deny)
         logins, files = scan_login_files(home, deny)
     results = [scan.result() for scan in scans]
@@ -803,7 +861,7 @@ def discover_all(home, deny, history, notes):
         if error:
             notes.append(f"Could not read the {label} database `{tilde(path, home)}`: {error}.")
     found = merged([logins, noted.result()[0], in_history.result()[0], *(values for values, _ in results)])
-    return found, files + noted.result()[1] + scratch.result()
+    return found, files + noted.result()[1]
 
 
 def handle_files(copies, doomed, redactor, home, report):
@@ -822,7 +880,6 @@ def handle_files(copies, doomed, redactor, home, report):
 
 
 def handle_databases(redactor, home, report):
-    running = {name.lower() for name in running_programs()}
     databases = list(database_paths(home))
     with ThreadPoolExecutor(MAX_WORKERS) as pool:
         located = list(pool.map(lambda d: attempt(partial(locate_in_database, redactor.found), d[2]), databases))
@@ -833,7 +890,7 @@ def handle_databases(redactor, home, report):
         try:
             if error:
                 raise error
-            if program.lower() in running:
+            if in_use(path):
                 action = "wait"
                 report["notes"].append(f"Close {program} and run this again to clean `{tilde(path, home)}`.")
             elif report["applied"]:
@@ -865,7 +922,7 @@ def main(argv=None):
     if not shutil.which("rg"):
         sys.exit("ripgrep not found. Install it with `brew install ripgrep`.")
     home, deny = args.home, deny_globs(args.home)
-    report = {"applied": args.apply, "copies": [], "notes": [], "deletions": []}
+    report = {"applied": args.apply, "copies": [], "notes": [], "deletions": [], "scratch": {}}
 
     history = existing(home, [name for _, names in HISTORY_PLACES for name in names])
     found, report["files"] = discover_all(home, deny, history, report["notes"])
@@ -880,6 +937,7 @@ def main(argv=None):
         doomed = [entry for _, sessions, _ in report["deletions"] for entries in sessions for entry in entries]
         handle_files(locate(found, history, deny, ["-z"]), doomed, redactor, home, report)
         handle_databases(redactor, home, report)
+    handle_scratch(found, home, deny, report)
     if args.apply:
         for _, sessions, _ in report["deletions"]:
             delete(sessions)

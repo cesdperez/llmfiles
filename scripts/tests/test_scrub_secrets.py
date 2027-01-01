@@ -47,9 +47,9 @@ class ScrubCase(unittest.TestCase):
         os.utime(target, (stamp, stamp))
         return target
 
-    def run_scrub(self, *args, running=()):
+    def run_scrub(self, *args):
         out = io.StringIO()
-        with mock.patch.object(ss, "running_programs", return_value=set(running)), contextlib.redirect_stdout(out):
+        with contextlib.redirect_stdout(out):
             self.status = ss.main(["--home", str(self.home), *args])
         return out.getvalue()
 
@@ -93,6 +93,24 @@ class Redaction(ScrubCase):
             self.assertIn("BEGIN", path.read_text())
         json.loads(inline.read_text())
 
+    def test_code_after_a_key_header_is_left_alone(self):
+        header = "-----BEGIN " + "PRIVATE KEY-----"
+        code = (f'if "{header}" in text:\n    LoadSigningCertificate(internal/repository/keypair/store)\n'
+                f"{header}\nKeyPairAggregateRepository projectionHandlerRegistration aggregateEventMapper\n")
+        path = self.write(f".claude/projects/p/{SESSION}.jsonl", json.dumps({"t": code}))
+        before = path.read_text()
+        self.run_scrub("--apply")
+        self.assertEqual(path.read_text(), before)
+
+    def test_key_shown_with_line_numbers_goes_and_the_text_after_it_stays(self):
+        lines = pem("\n").split("\n")[:3] + ["SomeIdentifierAfterATruncatedKey"]
+        path = self.write(f".claude/projects/p/{SESSION}.jsonl",
+                          json.dumps({"t": "\n".join(f"{n}\t{line}" for n, line in enumerate(lines, 1))}))
+        self.run_scrub("--apply")
+        self.assertNotIn(KEY_LINE, path.read_text())
+        self.assertNotIn(KEY_LINE[::-1], path.read_text())
+        self.assertIn("SomeIdentifierAfterATruncatedKey", path.read_text())
+
     def test_second_run_finds_nothing(self):
         self.write(".zsh_history", f"export API_TOKEN={PLAIN}\ncurl -H 'Authorization: Bearer {PLAIN}'\n")
         self.run_scrub("--apply")
@@ -128,9 +146,10 @@ class Redaction(ScrubCase):
 class CredentialFiles(ScrubCase):
     def test_words_dates_empty_and_sealed_values_are_not_secrets(self):
         self.write("projects/app/.env", "A_TOKEN=\nB_URL=q8ZtR2vLm9XwK4sBn7Yc\nC_SECRET=local-dev-secret-2024\n"
+                   "E_SECRET=e2e_jumbox_klvpqd_wyfghz\nF_TOKEN=app.e2e_jumbox_klvpqd_wyfghz\nG_TOKEN=-my-dev-service-key-one-20240\n"
                    "D_SECRET=MasterkeyNeedsToHave32Characters\nTOKEN_DATE=2026-01-02T10:11:12.123Z\n")
         self.write("projects/app/sealed-secrets.yaml", f"kind: SealedSecret\napi_token: {PLAIN}\n")
-        self.assertNotIn("projects/app", self.run_scrub())
+        self.assertNotIn("project file", self.run_scrub())
 
     def test_file_tracked_by_git_says_so(self):
         self.write("projects/app/.env", f"API_TOKEN={PLAIN}\n")
@@ -175,6 +194,39 @@ class CredentialFiles(ScrubCase):
         out = self.run_scrub()
         self.assertIn("Can stay, because the tool itself writes its login there: twg.", out)
         self.assertNotIn("twg/auth.conf", out)
+
+
+class Scratch(ScrubCase):
+    def scratch(self, name, text, age_days=3):
+        return self.write(f".claude/runtime/claude-1/p/{SESSION}/scratchpad/{name}", text, age_days)
+
+    def test_old_loose_file_is_redacted_only_on_apply(self):
+        self.write(".config/tool/auth.json", json.dumps({"api_token": PLAIN}))
+        path = self.scratch("a.log", f"{GITLAB} {PLAIN}\n")
+        out = self.run_scrub()
+        self.assertIn("Would redact 1 agent scratch file", out)
+        self.assertIn(GITLAB, path.read_text())
+        self.assertIn("Redacted 1 agent scratch file", self.run_scrub("--apply"))
+        self.assertNotIn(GITLAB, path.read_text())
+        self.assertNotIn(PLAIN, path.read_text())
+        self.assertNotIn("scratch file", self.run_scrub())
+
+    def test_checkout_binary_shared_and_recent_files_are_left_alone(self):
+        self.scratch("repo/.git/HEAD", "ref: refs/heads/main\n")
+        shared = self.scratch("shared.txt", f"{GITLAB}\n")
+        os.link(shared, self.home / "elsewhere.txt")
+        kept = [shared, self.scratch("repo/src/a.ts", f"{GITLAB}\n"), self.scratch("a.bin", f"\0{GITLAB}\n"),
+                self.scratch("now.txt", f"{GITLAB}\n", age_days=0)]
+        out = self.run_scrub("--apply")
+        for path in kept:
+            self.assertIn(GITLAB, path.read_text())
+        self.assertRegex(out, r"~/\.claude/runtime` \| 4 files")
+
+    def test_value_seen_only_in_scratch_is_not_hunted_in_histories(self):
+        self.write(".zsh_history", f"run {PLAIN}\n")
+        self.scratch("fixture.env", f"API_TOKEN={PLAIN}\n")
+        self.run_scrub("--apply")
+        self.assertIn(PLAIN, (self.home / ".zsh_history").read_text())
 
 
 class Deletion(ScrubCase):
@@ -234,7 +286,12 @@ class Databases(ScrubCase):
 
     def test_open_app_is_left_alone_and_named(self):
         path = self.make_db()
-        out = self.run_scrub("--apply", running={"opencode"})
+        holder = subprocess.Popen(["tail", "-f", str(path)], stdout=subprocess.DEVNULL)
+        self.addCleanup(holder.wait)
+        self.addCleanup(holder.kill)
+        while not ss.in_use(path):
+            time.sleep(0.05)
+        out = self.run_scrub("--apply")
         self.assertIn(GITLAB, self.rows(path, "SELECT data FROM part")[0][0])
         self.assertIn("close opencode", out.lower())
 

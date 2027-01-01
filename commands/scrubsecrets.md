@@ -1,5 +1,5 @@
 ---
-description: Find plaintext credentials on this Mac in shell history, agent transcripts, agent databases and config files. "apply" redacts the copies in histories and transcripts and deletes closed Codex sessions. Credential files are only listed, with where to move each one. Without "apply" it changes nothing.
+description: Find plaintext credentials on this Mac in shell history, agent transcripts, agent databases and config files. "apply" redacts the copies in histories, transcripts and agent scratch files (`~/.claude/runtime`) and deletes closed Codex sessions. Credential files are only listed, with where to move each one. Without "apply" it changes nothing.
 argument-hint: '[apply]'
 allowed-tools: Bash(python3 ~/llmfiles/scripts/scrub-secrets.py:*)
 disable-model-invocation: true
