@@ -2,6 +2,8 @@
 
 Read `~/llmfiles/shared/CLAUDE.md` for the shared coding, testing, writing, and skill-maintenance preferences. The Codex instructions below replace its Claude-specific delegation rules.
 
+Codex does not expand the `@` import in that file. Read `~/llmfiles/local/CLAUDE.md`, if it exists, before work for the user's employer or on a site that needs the user's own login.
+
 ## Delegation
 
 Use the installed agents defined in `~/llmfiles/codex/agents/`: `worker` for implementation and investigations, `worker-fast` for known mechanical steps, `reviewer` and `reviewer-fast` for audits, `explorer` for locating code, `general-purpose` for other delegated tasks, and `gitlab` for MR creation. Their TOML files select the model and effort independently of the main session.
